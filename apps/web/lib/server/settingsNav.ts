@@ -23,6 +23,7 @@ export function settingsCards(ctx: Ctx): SettingsCard[] {
   if (canEditTrackSettings(ctx)) out.push(c('/settings/tracks', 'Learning tracks', 'learn', 'Program', 'Choose which staff roles can move learners between Easy, Intermediate, Hard and Critical tracks.', true));
   if (hasPerm(ctx, 'content:manage')) out.push(c('/admin/journeys', 'Journeys', 'journeys', 'Program', 'Build journeys and levels. Super Admin picks the default journey.', true));
   if (hasPerm(ctx, 'cohort:manage')) out.push(c('/admin/hackathons', 'Hackathons', 'hackathons', 'Program', 'Create and run hackathons.', true));
+  if (hasPerm(ctx, 'cohort:manage')) out.push(c('/admin/seasons', 'Seasons', 'hackathons', 'Program', 'Build and publish six-week hackathon seasons.', true));
   if (hasPerm(ctx, 'audit:read')) out.push(c('/admin/audit', 'Audit log', 'audit', 'Program', 'See who changed what, and when.', true));
   return out;
 }

@@ -30,7 +30,8 @@ export const MODULES: Mod[] = [
     { key: 'content.journeys', label: 'Journey Builder', path: '/admin/journeys' }] },
   { key: 'community-admin', label: 'Community admin', info: 'Showcase and moderation screens and the Hackathon Builder.', subs: [
     { key: 'community-admin.showcase', label: 'Showcase', path: '/admin/showcase' }, { key: 'community-admin.moderation', label: 'Moderation', path: '/admin/moderation' },
-    { key: 'community-admin.hackathons', label: 'Hackathon Builder', path: '/admin/hackathons' }] },
+    { key: 'community-admin.hackathons', label: 'Hackathon Builder', path: '/admin/hackathons' },
+    { key: 'community-admin.seasons', label: 'Seasons', path: '/admin/seasons' }] },
   { key: 'feedback', label: 'Ideas and problem reports', info: 'Idea Lab, Report a Problem and their admin screens.', subs: [
     { key: 'feedback.ideas', label: 'Idea Lab', paths: ['/ideas', '/admin/ideas'] }, { key: 'feedback.issues', label: 'Report a Problem', paths: ['/issues', '/admin/issues'] }] },
   { key: 'talent', label: 'Talent', info: 'Opportunities and talent profiles.', path: '/settings/talent' },

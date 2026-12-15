@@ -74,6 +74,23 @@ export async function seasonEditor(ctx: Ctx, hackathonId: string) {
   };
 }
 
+/** The Seasons module list: every season in this institution, newest first. Staff only; tenant-scoped. */
+export async function listSeasons(ctx: Ctx) {
+  if (!staff(ctx)) throw forbidden();
+  const rows = await prisma.hackathonSeason.findMany({
+    where: { tenantId: ctx.tenantId },
+    orderBy: { updatedAt: 'desc' },
+    select: {
+      publishedAt: true, updatedAt: true,
+      hackathon: { select: { id: true, slug: true, title: true, status: true, cohort: { select: { name: true } } } },
+    },
+  });
+  return rows.map(r => ({
+    id: r.hackathon.id, slug: r.hackathon.slug, title: r.hackathon.title, status: r.hackathon.status,
+    cohort: r.hackathon.cohort?.name ?? null, publishedAt: r.publishedAt, updatedAt: r.updatedAt,
+  }));
+}
+
 /** Save the draft (or edit a published season). Every change is audited with before and after (spec §3.4). */
 export async function saveSeason(ctx: Ctx, hackathonId: string, input: unknown) {
   if (!staff(ctx)) throw forbidden();
