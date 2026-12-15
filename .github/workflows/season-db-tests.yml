@@ -1,0 +1,50 @@
+# Season database tests (docs/specs/HACKATHON_MODULES_SPEC.md AC-5, AC-6, AC-10).
+# Runs on a disposable Postgres 16 service container. Never points at the production database.
+name: Season DB tests
+
+on:
+  push:
+    branches: [ci/season-db-tests]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  season-db:
+    name: Season DB tests (Postgres 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: aihub_test }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aihub_test
+      SHADOW_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aihub_shadow
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Create shadow database
+        run: PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE aihub_shadow;'
+      - name: Migrations apply cleanly to an empty database
+        working-directory: packages/db
+        env: { DATABASE_URL: '${{ env.TEST_DATABASE_URL }}', DATABASE_URL_UNPOOLED: '${{ env.TEST_DATABASE_URL }}' }
+        run: npx prisma migrate deploy
+      - name: No schema change without a migration (drift check)
+        working-directory: packages/db
+        env: { DATABASE_URL: '${{ env.TEST_DATABASE_URL }}', DATABASE_URL_UNPOOLED: '${{ env.TEST_DATABASE_URL }}' }
+        run: npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url "$SHADOW_DATABASE_URL" --exit-code
+      - name: Season integration tests
+        run: npm run test:db --workspace=web -- test/hackathon-season-db.test.ts
