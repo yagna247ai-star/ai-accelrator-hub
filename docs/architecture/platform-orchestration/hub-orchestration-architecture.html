@@ -1,0 +1,262 @@
+<title>Hub Orchestration Architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout concept: a reading column of single-claim figures; one teal accent marks only the human gates; dashed outline marks only model-driven steps. */
+:root{
+  --bg:#f3f6f8; --card:#ffffff; --fg:#13202b; --muted:#566878; --line:#b9c6d1; --soft:#e7edf2;
+  --accent:#0b7a72; --accent-ink:#ffffff; --warn:#a4470c; --warn-soft:#fbeadb;
+  --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0d1620; --card:#142230; --fg:#e5edf3; --muted:#9bb0c1; --line:#37506a; --soft:#1c3045;
+  --accent:#36d1c0; --accent-ink:#06211e; --warn:#f0a35c; --warn-soft:#3a2a18; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1620; --card:#142230; --fg:#e5edf3; --muted:#9bb0c1; --line:#37506a; --soft:#1c3045;
+  --accent:#36d1c0; --accent-ink:#06211e; --warn:#f0a35c; --warn-soft:#3a2a18; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.55;
+  padding-block:32px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
+h1{font-size:clamp(1.6rem,3.2vw,2.2rem);line-height:1.15;margin:0;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:1.15rem;margin:0 0 6px;text-wrap:balance}
+p{margin:0;max-width:68ch}.lede{color:var(--muted);max-width:70ch}
+.key{display:flex;flex-wrap:wrap;gap:10px 22px;font-size:.85rem;color:var(--muted);align-items:center}
+.key span{display:inline-flex;gap:8px;align-items:center}
+.sw{display:inline-block;width:26px;height:16px;border-radius:3px;border:1.5px solid var(--fg);background:var(--card)}
+.sw.agent{border-style:dashed}.sw.gate{background:var(--accent);border-color:var(--accent)}
+figure{margin:0;display:flex;flex-direction:column;gap:12px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+svg{display:block;width:100%;min-width:760px;height:auto;color:var(--fg)}
+figcaption{color:var(--muted);font-size:.9rem;max-width:74ch}
+figcaption b{color:var(--fg);font-weight:600}
+/* svg parts */
+.box{fill:var(--card);stroke:var(--fg);stroke-width:1.4}
+.zone{fill:var(--soft);stroke:var(--line);stroke-width:1}
+.agent{stroke-dasharray:6 4}
+.gate{fill:var(--accent);stroke:var(--accent)}
+.gate-t{fill:var(--accent-ink)}
+.ext{fill:none;stroke:var(--muted);stroke-width:1.3;stroke-dasharray:3 3}
+.bad{fill:var(--warn-soft);stroke:var(--warn);stroke-width:1.4}
+.ln{stroke:var(--fg);stroke-width:1.4;fill:none}
+.ln.m{stroke:var(--muted)}.ln.a{stroke:var(--accent);stroke-width:1.8}.ln.w{stroke:var(--warn);stroke-dasharray:5 4}
+.mk path{fill:var(--fg)}.mk.m path{fill:var(--muted)}.mk.a path{fill:var(--accent)}.mk.w path{fill:var(--warn)}
+.t{font:600 13px var(--sans);fill:var(--fg)}.s{font:400 11.5px var(--sans);fill:var(--muted)}
+.c{font:500 11px var(--mono);fill:var(--muted)}.h{font:600 11px var(--mono);fill:var(--muted);letter-spacing:.06em}
+.n{font:600 11px var(--mono);fill:var(--accent-ink)}.nb{fill:var(--fg)}
+.wt{font:600 13px var(--sans);fill:var(--warn)}
+</style>
+
+<main>
+<header style="display:flex;flex-direction:column;gap:12px">
+  <h1>Hub Orchestration Architecture</h1>
+  <p class="lede">How the six lifecycle engines, the supervisor and the existing domain code fit together, and why a model can never change data on its own. Five figures; each makes one claim.</p>
+  <div class="key" aria-label="How to read the figures">
+    <span><i class="sw"></i>plain code (deterministic)</span>
+    <span><i class="sw agent"></i>step driven by a model (drafts only)</span>
+    <span><i class="sw gate"></i>human gate: nothing continues until a person decides</span>
+  </div>
+</header>
+
+<!-- FIGURE 1 -->
+<figure>
+  <h2>1. Layers and trust boundaries</h2>
+  <div class="scroll"><svg viewBox="0 0 960 560" role="img" aria-label="Browser calls route handlers; a signed dispatcher endpoint and the engine graphs run inside Next.js; engines can change data only through existing domain functions; all state lives in Postgres; models are reached only through the AI gateway.">
+    <defs>
+      <marker id="a1" class="mk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+      <marker id="a1m" class="mk m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+      <marker id="a1a" class="mk a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+    </defs>
+    <text class="h" x="16" y="52">BROWSER</text>
+    <rect class="box" x="150" y="20" width="270" height="64" rx="6"/><text class="t" x="165" y="48">Approvals inbox · console</text><text class="s" x="165" y="68">approve, edit or reject a proposal</text>
+    <rect class="box" x="450" y="20" width="290" height="64" rx="6"/><text class="t" x="465" y="48">Learner pages</text><text class="s" x="465" y="68">This week · hackathon page · feed</text>
+
+    <text class="h" x="16" y="200">NEXT.JS ON VERCEL</text>
+    <rect class="zone" x="140" y="120" width="600" height="150" rx="8"/>
+    <text class="c" x="156" y="140">Node runtime · 300 s per call · bounded work, then wait in a checkpoint</text>
+    <rect class="box" x="156" y="152" width="170" height="70" rx="6"/><text class="t" x="168" y="178">Dispatcher</text><text class="s" x="168" y="196">signed tick, drains events,</text><text class="s" x="168" y="210">fires due timers</text>
+    <rect class="box" x="351" y="152" width="170" height="70" rx="6"/><text class="t" x="363" y="178">Route handlers</text><text class="s" x="363" y="196">sign-in, permission,</text><text class="s" x="363" y="210">rate limits</text>
+    <rect class="box agent" x="546" y="152" width="170" height="70" rx="6"/><text class="t" x="558" y="178">Supervisor + engines</text><text class="s" x="558" y="196">LangGraph graphs; some</text><text class="s" x="558" y="210">nodes call a model</text>
+    <path class="ln" d="M326 187H342" marker-end="url(#a1)" style="display:none"/>
+    <path class="ln" d="M241 222V250H620V224" marker-end="url(#a1)"/><text class="c" x="300" y="264">starts or resumes a thread</text>
+    <path class="ln" d="M521 187H536" marker-end="url(#a1)"/><text class="c" x="500" y="146" style="display:none">r</text>
+    <text class="c" x="523" y="178" style="display:none"></text>
+
+    <path class="ln" d="M285 84V150" marker-end="url(#a1)"/><text class="c" x="294" y="112">approve / resume</text>
+    <path class="ln" d="M520 84V150" marker-end="url(#a1)" style="display:none"/>
+    <path class="ln m" d="M440 84V150" marker-end="url(#a1m)" style="display:none"/>
+    <path class="ln m" d="M600 84V150" marker-end="url(#a1m)" style="display:none"/>
+    <path class="ln m" d="M470 84L560 150" marker-end="url(#a1m)"/><text class="c" x="572" y="112">read state</text>
+
+    <text class="h" x="16" y="338">EXISTING CODE</text>
+    <rect class="box" x="140" y="310" width="600" height="64" rx="6"/>
+    <text class="t" x="156" y="336">Domain functions: the only code that writes</text>
+    <text class="s" x="156" y="356">setup · cohorts · journeys · hackathon · feed · XP and badges · audit · notifications. Permission and audit run on every call.</text>
+    <path class="ln a" d="M680 222V308" marker-end="url(#a1a)"/><text class="c" x="690" y="286" fill="currentColor">apply an approved</text><text class="c" x="690" y="299">proposal, nothing else</text>
+
+    <text class="h" x="16" y="478">NEON POSTGRES</text>
+    <rect class="zone" x="140" y="420" width="600" height="120" rx="8"/>
+    <rect class="box" x="156" y="452" width="96" height="62" rx="5"/><text class="t" x="166" y="478">app tables</text><text class="s" x="166" y="496">truth lives here</text>
+    <rect class="box" x="262" y="452" width="128" height="62" rx="5"/><text class="t" x="272" y="478">events (outbox)</text><text class="s" x="272" y="496">written with the change</text>
+    <rect class="box" x="400" y="452" width="76" height="62" rx="5"/><text class="t" x="410" y="478">timers</text><text class="s" x="410" y="496">due-at</text>
+    <rect class="box" x="486" y="452" width="118" height="62" rx="5"/><text class="t" x="496" y="478">runs · proposals</text><text class="s" x="496" y="496">traces, approvals</text>
+    <rect class="box" x="614" y="452" width="116" height="62" rx="5"/><text class="t" x="624" y="478">checkpoints</text><text class="s" x="624" y="496">own schema</text>
+    <text class="c" x="156" y="438">one database, one backup, one set of tenant filters</text>
+    <path class="ln" d="M320 374V450" marker-end="url(#a1)"/><text class="c" x="330" y="414">change + event in one transaction</text>
+
+    <rect class="ext" x="790" y="150" width="160" height="72" rx="6"/><text class="t" x="802" y="176">Pinger</text><text class="s" x="802" y="194">free scheduler, every 5 min</text><text class="s" x="802" y="208">calls the dispatcher</text>
+    <path class="ln m" d="M790 186H742" marker-end="url(#a1m)" style="display:none"/>
+    <path class="ln m" d="M790 214H760V262H241V224" style="display:none"/>
+    <text class="h" x="790" y="338">OUTSIDE</text>
+    <rect class="ext" x="790" y="350" width="160" height="72" rx="6"/><text class="t" x="802" y="376">AI gateway</text><text class="s" x="802" y="394">the only path to a model,</text><text class="s" x="802" y="408">policy and budget applied</text>
+    <path class="ln m" d="M716 205H764V380H788" marker-end="url(#a1m)"/>
+    <text class="c" x="770" y="330" style="display:none"></text>
+    <path class="ln m" d="M870 150V118H241V150" marker-end="url(#a1m)" style="display:none"/>
+    <path class="ln m" d="M790 170H760V130H241V152" style="display:none"/>
+    <path class="ln m" d="M790 186H752V138H241V152" marker-end="url(#a1m)"/><text class="c" x="560" y="132" style="display:none"></text>
+  </svg></div>
+  <figcaption><b>The one rule drawn here:</b> the arrow into the domain functions comes from an approved proposal and from nothing else. Engines read state and ask a model for drafts, but every write is the same call, with the same permission and audit entry, that a person's click would make. The pinger only wakes the dispatcher; if it is late, no data is wrong (figure 4).</figcaption>
+</figure>
+
+<!-- FIGURE 2 -->
+<figure>
+  <h2>2. The chain of engines, and the loop that closes it</h2>
+  <div class="scroll"><svg viewBox="0 0 960 360" role="img" aria-label="Institution, unit, cohort, course and hackathon engines hand off to each other with named events; results and feedback sends approved improvement proposals back to the earlier engines.">
+    <defs>
+      <marker id="a2" class="mk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+      <marker id="a2a" class="mk a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+    </defs>
+    <rect class="zone" x="20" y="14" width="920" height="44" rx="8"/>
+    <text class="t" x="36" y="40">Platform supervisor</text><text class="s" x="170" y="40">routes each event to one engine · global budgets · kill switch · approvals inbox</text>
+
+    <rect class="box" x="30" y="110" width="150" height="76" rx="6"/><text class="t" x="42" y="136">1 Institution</text><text class="s" x="42" y="154">six setup steps,</text><text class="s" x="42" y="168">launch, health sweep</text>
+    <rect class="box" x="225" y="110" width="150" height="76" rx="6" style="stroke-dasharray:3 4;stroke:var(--muted)"/><text class="t" x="237" y="136" style="fill:var(--muted)">2 Unit</text><text class="s" x="237" y="154">deferred: built when a</text><text class="s" x="237" y="168">2nd institution needs it</text>
+    <rect class="box" x="420" y="110" width="150" height="76" rx="6"/><text class="t" x="432" y="136">3 Cohort</text><text class="s" x="432" y="154">plan, enrol, run,</text><text class="s" x="432" y="168">at-risk watch</text>
+    <rect class="box" x="615" y="110" width="150" height="76" rx="6"/><text class="t" x="627" y="136">4 Cohort → course</text><text class="s" x="627" y="154">readiness, date map,</text><text class="s" x="627" y="168">weekly plan</text>
+    <rect class="box" x="810" y="110" width="130" height="76" rx="6"/><text class="t" x="822" y="136">5 Hackathon</text><text class="s" x="822" y="154">template to results</text><text class="s" x="822" y="168">(built first)</text>
+
+    <path class="ln" d="M180 148H223" marker-end="url(#a2)"/><text class="c" x="124" y="102">institution.ready</text>
+    <path class="ln" d="M375 148H418" marker-end="url(#a2)"/>
+    <path class="ln" d="M570 148H613" marker-end="url(#a2)"/><text class="c" x="470" y="102">cohort.ready</text>
+    <path class="ln" d="M765 148H808" marker-end="url(#a2)"/><text class="c" x="650" y="102">course.assigned</text>
+    <text class="c" x="768" y="102">course.completed</text>
+
+    <rect class="box" x="810" y="250" width="130" height="76" rx="6"/><text class="t" x="822" y="276">6 Results and</text><text class="t" x="822" y="292">feedback</text><text class="s" x="822" y="312">awards, themes, report</text>
+    <path class="ln" d="M875 186V248" marker-end="url(#a2)"/><text class="c" x="884" y="222">hackathon.closed</text>
+
+    <path class="ln a" d="M810 300H105V190" marker-end="url(#a2a)"/>
+    <rect x="300" y="286" width="420" height="30" rx="5" class="box" style="stroke:var(--accent)"/>
+    <text class="t" x="312" y="306" style="fill:var(--accent)">improvement proposals</text><text class="s" x="472" y="306">approved by a person, then applied by the owning engine</text>
+    <path class="ln a" d="M255 300V190" marker-end="url(#a2a)" style="display:none"/>
+    <path class="ln a" d="M450 300V190" marker-end="url(#a2a)" style="display:none"/>
+    <path class="ln a" d="M690 300V190" marker-end="url(#a2a)" style="display:none"/>
+    <text class="c" x="30" y="344">Each engine also holds its own human gates (launch, create cohort, start course, publish hackathon, confirm results).</text>
+  </svg></div>
+  <figcaption><b>What closes the loop:</b> engine 6 turns results into proposals addressed to engines 1 to 5 and to the hackathon template library. Nothing is applied by the loop itself; the owning engine applies an accepted proposal under its own gate. The Unit engine is drawn but empty until a second institution needs a level between institution and cohort.</figcaption>
+</figure>
+
+<!-- FIGURE 3 -->
+<figure>
+  <h2>3. One change, from event to applied</h2>
+  <div class="scroll"><svg viewBox="0 0 960 420" role="img" aria-label="A domain change and its event are saved together; the dispatcher starts the engine; a model may draft a proposal; the graph pauses at an interrupt; a person approves; the engine checks the data is unchanged and applies through the domain function.">
+    <defs>
+      <marker id="a3" class="mk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+      <marker id="a3a" class="mk a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+    </defs>
+    <rect class="box" x="20" y="30" width="205" height="86" rx="6"/><circle class="nb" cx="40" cy="50" r="11"/><text class="n" x="36" y="54">1</text>
+    <text class="t" x="58" y="54">Change and event</text><text class="s" x="34" y="76">a domain function writes the change</text><text class="s" x="34" y="92">and an outbox row in one transaction</text>
+    <rect class="box" x="255" y="30" width="205" height="86" rx="6"/><circle class="nb" cx="275" cy="50" r="11"/><text class="n" x="271" y="54">2</text>
+    <text class="t" x="293" y="54">Dispatcher</text><text class="s" x="269" y="76">every 5 min, or when a page is opened,</text><text class="s" x="269" y="92">drains events and due timers</text>
+    <rect class="box" x="490" y="30" width="205" height="86" rx="6"/><circle class="nb" cx="510" cy="50" r="11"/><text class="n" x="506" y="54">3</text>
+    <text class="t" x="528" y="54">Supervisor</text><text class="s" x="504" y="76">one event, one engine; checks the</text><text class="s" x="504" y="92">budget and kill switch; starts the thread</text>
+    <rect class="box agent" x="725" y="30" width="215" height="86" rx="6"/><circle class="nb" cx="745" cy="50" r="11"/><text class="n" x="741" y="54">4</text>
+    <text class="t" x="763" y="54">Engine node</text><text class="s" x="739" y="76">plain code reads the data; a model may</text><text class="s" x="739" y="92">draft a proposal (text and a plan only)</text>
+    <path class="ln" d="M225 73H253" marker-end="url(#a3)"/><path class="ln" d="M460 73H488" marker-end="url(#a3)"/><path class="ln" d="M695 73H723" marker-end="url(#a3)"/>
+
+    <rect class="gate" x="725" y="170" width="215" height="86" rx="6"/><circle cx="745" cy="190" r="11" fill="var(--accent-ink)"/><text class="n" x="741" y="194" style="fill:var(--accent)">5</text>
+    <text class="t gate-t" x="763" y="194">Gate: interrupt()</text><text class="s gate-t" x="739" y="216">state saved in a checkpoint; a card</text><text class="s gate-t" x="739" y="232">appears in the approvals inbox</text>
+    <path class="ln" d="M832 116V168" marker-end="url(#a3)"/><text class="c" x="842" y="146">Proposal</text>
+
+    <rect class="box" x="490" y="170" width="205" height="86" rx="6"/><circle class="nb" cx="510" cy="190" r="11"/><text class="n" x="506" y="194">6</text>
+    <text class="t" x="528" y="194">A person decides</text><text class="s" x="504" y="216">approve, edit then approve, or reject</text><text class="s" x="504" y="232">with a reason; needs the action's permission</text>
+    <path class="ln a" d="M725 213H697" marker-end="url(#a3a)"/>
+
+    <rect class="box" x="255" y="170" width="205" height="86" rx="6"/><circle class="nb" cx="275" cy="190" r="11"/><text class="n" x="271" y="194">7</text>
+    <text class="t" x="293" y="194">Resume and check</text><text class="s" x="269" y="216">Command(resume); is the data still as the</text><text class="s" x="269" y="232">proposal assumed (state hash)? if not, stop</text>
+    <path class="ln a" d="M490 213H462" marker-end="url(#a3a)"/>
+
+    <rect class="box" x="20" y="170" width="205" height="86" rx="6"/><circle class="nb" cx="40" cy="190" r="11"/><text class="n" x="36" y="194">8</text>
+    <text class="t" x="58" y="194">Apply</text><text class="s" x="34" y="216">the same domain function a click would</text><text class="s" x="34" y="232">call; audit names the person and the engine</text>
+    <path class="ln a" d="M255 213H227" marker-end="url(#a3a)"/>
+    <path class="ln" d="M122 256V318" marker-end="url(#a3)"/><text class="c" x="134" y="292">new event, back to step 1</text>
+
+    <text class="h" x="20" y="340">WHAT IS STORED, AND WHERE</text>
+    <rect class="zone" x="20" y="352" width="920" height="52" rx="6"/>
+    <text class="c" x="34" y="383">events: step 1</text><text class="c" x="190" y="383">timers: step 2</text><text class="c" x="345" y="383">runs, trace: steps 3 to 8</text><text class="c" x="545" y="383">checkpoint: step 5</text><text class="c" x="715" y="383">proposal and approval: 5 to 6</text><text class="c" x="34" y="397" style="display:none"></text>
+  </svg></div>
+  <figcaption><b>The two safety steps are 7 and 8.</b> Between the person's click and the write, the engine re-checks that the data still matches what the proposal assumed, and the write goes through the ordinary domain function. A model appears only at step 4, and only its text and plan leave that step.</figcaption>
+</figure>
+
+<!-- FIGURE 4 -->
+<figure>
+  <h2>4. Time-gated state: derive it when read, do not fire it from a timer</h2>
+  <div class="scroll"><svg viewBox="0 0 960 330" role="img" aria-label="Left: a timer-fired release depends on an external pinger, so a late pinger means a late release. Right: visibility is computed from the schedule when a page is read, so the release is on time even if the pinger is late; timers only send notifications.">
+    <defs>
+      <marker id="a4w" class="mk w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+      <marker id="a4" class="mk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+      <marker id="a4m" class="mk m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+    </defs>
+    <text class="wt" x="20" y="28">Rejected: a timer sets the status</text>
+    <rect class="bad" x="20" y="46" width="120" height="64" rx="6"/><text class="t" x="32" y="72" style="fill:var(--warn)">Pinger</text><text class="s" x="32" y="90">may be late</text>
+    <rect class="bad" x="170" y="46" width="130" height="64" rx="6"/><text class="t" x="182" y="72" style="fill:var(--warn)">Timer row</text><text class="s" x="182" y="90">due 13:30</text>
+    <rect class="bad" x="330" y="46" width="130" height="64" rx="6"/><text class="t" x="342" y="72" style="fill:var(--warn)">Engine</text><text class="s" x="342" y="90">sets released</text>
+    <path class="ln w" d="M140 78H168" marker-end="url(#a4w)"/><path class="ln w" d="M300 78H328" marker-end="url(#a4w)"/>
+    <rect class="bad" x="330" y="160" width="130" height="64" rx="6"/><text class="t" x="342" y="186" style="fill:var(--warn)">Learner page</text><text class="s" x="342" y="204">reads released flag</text>
+    <path class="ln w" d="M395 110V158" marker-end="url(#a4w)"/>
+    <text class="s" x="20" y="262">If the pinger is 20 minutes late, every team starts 20 minutes late.</text>
+    <text class="s" x="20" y="280">If it misses, the release does not happen until someone notices.</text>
+    <text class="s" x="20" y="298">The scheduler is now part of correctness.</text>
+
+    <line x1="480" y1="20" x2="480" y2="310" stroke="var(--line)" stroke-width="1.2" stroke-dasharray="4 4"/>
+
+    <text class="t" x="500" y="28" style="fill:var(--accent)">Chosen: the page computes it from the schedule</text>
+    <rect class="box" x="500" y="46" width="150" height="64" rx="6"/><text class="t" x="512" y="72">Schedule data</text><text class="s" x="512" y="90">release at 13:30 (set once)</text>
+    <rect class="box" x="690" y="46" width="130" height="64" rx="6"/><text class="t" x="702" y="72">Learner page</text><text class="s" x="702" y="90">now ≥ release ?</text>
+    <path class="ln a" d="M650 78H688" marker-end="url(#a4)" style="stroke:var(--accent)"/><text class="c" x="652" y="68" style="display:none"></text>
+    <rect class="box" x="690" y="160" width="130" height="64" rx="6"/><text class="t" x="702" y="186">Challenges shown</text><text class="s" x="702" y="204">exactly at 13:30</text>
+    <path class="ln a" d="M755 110V158" marker-end="url(#a4)" style="stroke:var(--accent)"/>
+    <rect class="ext" x="500" y="160" width="150" height="64" rx="6"/><text class="t" x="512" y="186">Pinger and timer</text><text class="s" x="512" y="204">send the notification only</text>
+    <path class="ln m" d="M575 160V112" marker-end="url(#a4m)" style="display:none"/>
+    <text class="s" x="500" y="262">A late or missed pinger delays a reminder, never the event.</text>
+    <text class="s" x="500" y="280">The same rule covers checkpoints, the appeal window and</text>
+    <text class="s" x="500" y="298">anything else that opens or closes by the clock.</text>
+  </svg></div>
+  <figcaption><b>What changes between the two:</b> the arrow from the timer to the visible state is removed. The status is computed from data when it is read (the rule the Setup checklist already follows), so the pinger, which runs on a free plan that allows only one cron run a day, is no longer part of correctness.</figcaption>
+</figure>
+
+<!-- FIGURE 5 -->
+<figure>
+  <h2>5. The Hackathon engine: where a person decides and where a model helps</h2>
+  <div class="scroll"><svg viewBox="0 0 960 330" role="img" aria-label="Hackathon engine graph: instantiate, a model adapts the story, a generator builds data, a reviewer gate blocks publishing, the week runs by the clock, a model flags answer leaks, judging preparation, a results gate after the appeal window, then hand-off.">
+    <defs>
+      <marker id="a5" class="mk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+    </defs>
+    <rect class="box" x="20" y="40" width="165" height="72" rx="6"/><text class="t" x="32" y="66">Instantiate</text><text class="s" x="32" y="84">copy template, dates</text><text class="s" x="32" y="98">from the cohort calendar</text>
+    <rect class="box agent" x="215" y="40" width="165" height="72" rx="6"/><text class="t" x="227" y="66">Fill story</text><text class="s" x="227" y="84">model adapts the problem</text><text class="s" x="227" y="98">to the institution</text>
+    <rect class="box" x="410" y="40" width="165" height="72" rx="6"/><text class="t" x="422" y="66">Generate data</text><text class="s" x="422" y="84">deterministic script,</text><text class="s" x="422" y="98">never a model</text>
+    <rect class="gate" x="605" y="40" width="165" height="72" rx="6"/><text class="t gate-t" x="617" y="66">Review gate</text><text class="s gate-t" x="617" y="84">named SLN mentor signs off</text><text class="s gate-t" x="617" y="98">every challenge and key</text>
+    <rect class="box" x="800" y="40" width="140" height="72" rx="6"/><text class="t" x="812" y="66">Publish</text><text class="s" x="812" y="84">blocked until signed</text>
+    <path class="ln" d="M185 76H213" marker-end="url(#a5)"/><path class="ln" d="M380 76H408" marker-end="url(#a5)"/><path class="ln" d="M575 76H603" marker-end="url(#a5)"/><path class="ln" d="M770 76H798" marker-end="url(#a5)"/>
+
+    <path class="ln" d="M870 112V150H102V168" marker-end="url(#a5)"/>
+    <rect class="box" x="20" y="170" width="165" height="72" rx="6"/><text class="t" x="32" y="196">Run the week</text><text class="s" x="32" y="214">releases and checkpoints</text><text class="s" x="32" y="228">computed from the clock</text>
+    <rect class="box agent" x="215" y="170" width="165" height="72" rx="6"/><text class="t" x="227" y="196">Watch</text><text class="s" x="227" y="214">model flags answer leaks;</text><text class="s" x="227" y="228">a mentor decides to hide</text>
+    <rect class="box" x="410" y="170" width="165" height="72" rx="6"/><text class="t" x="422" y="196">Judging prep</text><text class="s" x="422" y="214">entries, auto-scores;</text><text class="s" x="422" y="228">summaries shown last</text>
+    <rect class="gate" x="605" y="170" width="165" height="72" rx="6"/><text class="t gate-t" x="617" y="196">Results gate</text><text class="s gate-t" x="617" y="214">confirmed after the 24 h</text><text class="s gate-t" x="617" y="228">appeal window</text>
+    <rect class="box" x="800" y="170" width="140" height="72" rx="6"/><text class="t" x="812" y="196">Hand off</text><text class="s" x="812" y="214">hackathon.closed to</text><text class="s" x="812" y="228">results and feedback</text>
+    <path class="ln" d="M185 206H213" marker-end="url(#a5)"/><path class="ln" d="M380 206H408" marker-end="url(#a5)"/><path class="ln" d="M575 206H603" marker-end="url(#a5)"/><path class="ln" d="M770 206H798" marker-end="url(#a5)"/>
+    <text class="c" x="20" y="276">No node lets a model score, rank or award a prize. Auto-scores come from answer keys that the model never sees; judged scores come from people.</text>
+    <text class="c" x="20" y="296">The leak check calls a tool that returns only "likely leak: yes or no" for a post and a challenge; the key itself is never placed in a prompt.</text>
+  </svg></div>
+  <figcaption><b>Three human gates and two model steps.</b> The reviewer gate blocks publishing; the results gate holds the prize until the appeal window ends. The model steps only draft or flag. The same shell, with other content, runs every later hackathon.</figcaption>
+</figure>
+</main>

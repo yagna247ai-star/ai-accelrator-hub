@@ -1,0 +1,29 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { requirePerm } from '@/lib/server/context';
+import { guarded } from '@/lib/server/page';
+import { seasonEditor } from '@/lib/domain/hackathonSeason';
+import { SeasonBuilder } from '@/components/admin/SeasonBuilder';
+
+export const metadata = { title: 'Season builder' };
+export const dynamic = 'force-dynamic';
+
+/** docs/specs/HACKATHON_MODULES_SPEC.md §5: choose dates, weekly tasks, sessions and Demo Day; preview; save; publish. */
+async function SeasonPage({ params }: { params: Promise<{ id: string }> }) {
+  const ctx = await requirePerm('cohort:manage');
+  const { id } = await params;
+  let d;
+  try { d = await seasonEditor(ctx, id); } catch { notFound(); }
+  return (<>
+    <section className="ph ph-plain">
+      <h1 id="pageTitle">Season · {d.hackathon.title}</h1>
+      <p className="desc">Six weekly build tasks plus an unranked Week 0. Learners submit each task on its level activity page, so reviews, points and ranks work as usual. <Link className="link" href="/admin/hackathons">← All hackathons</Link></p>
+    </section>
+    <div style={{ marginTop: 18, maxWidth: 960 }}>
+      {!d.cohort
+        ? <section className="card card-pad"><p>A season belongs to one cohort. This hackathon is open to all cohorts, so create a new hackathon for one cohort to run a season.</p></section>
+        : <SeasonBuilder hackathonId={d.hackathon.id} slug={d.hackathon.slug} cohort={d.cohort} levels={d.levels} initial={d.config} publishedAt={d.publishedAt ? d.publishedAt.toISOString() : null} problems={d.problems} />}
+    </div>
+  </>);
+}
+export default guarded(SeasonPage);
