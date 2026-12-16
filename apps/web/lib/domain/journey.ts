@@ -134,8 +134,10 @@ export async function completeActivity(ctx: Ctx, code: string, idx: number, payl
   if (cfg.kind === 'briefing') {
     const choice = Number(payload.choice);
     if (!Number.isInteger(choice) || choice < 0 || choice >= cfg.check.options.length) throw badRequest('Choose an answer.');
+    // A wrong choice does not complete the briefing: the learner thinks again. The reason is shown only once it is right.
+    if (choice !== cfg.check.answer) return { passed: false, correct: false, xp: 0 };
     const r = await markComplete(ctx, st, act, { choice });
-    return { ...r, correct: choice === cfg.check.answer, why: cfg.check.why };
+    return { ...r, passed: true, correct: true, why: cfg.check.why };
   }
   if (cfg.kind === 'learn') {
     const answers: unknown[] = Array.isArray(payload.answers) ? payload.answers : [];

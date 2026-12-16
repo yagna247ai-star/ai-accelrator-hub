@@ -81,3 +81,17 @@ describe('guided step view', () => {
     expect(validateStep(step, { paste: '85 A\n84.9 B\n49.5 Fail' })).toEqual({ ok: true });
   });
 });
+
+describe('lesson programs the learner writes from a plan', () => {
+  it("day 12 and day 13 ship no program code to the browser", async () => {
+    const { GENERIC_GUIDED } = await import('@/lib/domain/genericGuided/days');
+    for (const day of [12, 13]) {
+      const json = JSON.stringify(GENERIC_GUIDED[day]);
+      expect(json).not.toContain('float(input(');
+      expect(json).not.toContain('def grade(avg)');
+      expect(json).not.toContain('for avg in');
+      expect(json).toContain('Plan 1:');
+      for (const s of GENERIC_GUIDED[day]) expect((s as { code?: unknown }).code).toBeUndefined();
+    }
+  });
+});

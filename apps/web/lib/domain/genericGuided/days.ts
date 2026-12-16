@@ -5,9 +5,12 @@
  */
 import type { GuidedStep } from '../guidedSteps';
 import { CODE } from './code';
-import { AI_TOOL, ans, FOLDER, INSTALL_DB_BROWSER, INSTALL_PYTHON, look, paste, PBI_MAC, PIP_INSTALL, PY_FIX, pyFile, RUN_SQL, S, saveCsv, shot, SQL_FIX, sqlSetup, sqlStep, tick } from './shared';
+import { PLANS } from './plans';
+import { AI_TOOL, ans, FOLDER, INSTALL_DB_BROWSER, INSTALL_PYTHON, look, paste, PBI_MAC, PIP_INSTALL, PY_FIX, pyFile, pyWriteFile, RUN_SQL, S, saveCsv, shot, SQL_FIX, sqlSetup, sqlStep, tick } from './shared';
 
 const py = (name: string, code: string) => ({ do: pyFile(name), code: { lang: 'python', text: code } });
+/** A lesson program the learner writes from its plan (no copyable code). */
+const pyPlan = (name: string, key: keyof typeof PLANS) => ({ do: [...pyWriteFile(name), ...PLANS[key].map((s, i) => `Plan ${i + 1}: ${s}`)] });
 
 export const GENERIC_GUIDED: Record<number, GuidedStep[]> = {
   /* ═════════ Module 1 · Fundamentals ═════════ */
@@ -203,9 +206,9 @@ INSERT INTO orders VALUES
       paste('Paste what the Shell window printed', 'Hello, Sunita', 'Hello, Sunita', 'It should print Hello, Sunita.'),
       { minutes: 5, see: [{ text: 'The Shell window shows a RESTART line, then your message.', sample: '= RESTART: …/AnalyticsCourse/hello.py\nHello, Sunita' }], fix: PY_FIX }),
     S('The day-total program', 'input() asks the user to type something and always gives text; float() turns that text into a number so you can add it. A variable is a labelled box: total holds the sum.',
-      [...py('day_total.py', CODE.d12_py).do, 'In the Shell, type 4200 for cash, 1800 for card and 3000 for UPI, pressing Enter after each.'],
+      [...pyPlan('day_total.py', 'd12_py').do, 'In the Shell, type 4200 for cash, 1800 for card and 3000 for UPI, pressing Enter after each.'],
       paste('Paste the output for 4200, 1800 and 3000', look('9,?000', '46\\.7'), 'Total: 9000.00\nCash share: 46.7%', 'With 4200, 1800 and 3000 the total should be 9000.00 and the cash share 46.7%.'),
-      { minutes: 10, code: py('', CODE.d12_py).code, see: [{ text: 'Two lines.', sample: 'Total: 9000.00\nCash share: 46.7%' }], fix: [...PY_FIX, { problem: 'TypeError: can only concatenate str', solution: 'A value is still text. Every input() must be wrapped in float(…), as in the code box.' }] }),
+      { minutes: 10, see: [{ text: 'Two lines.', sample: 'Total: 9000.00\nCash share: 46.7%' }], fix: [...PY_FIX, { problem: 'TypeError: can only concatenate str', solution: 'A value is still text. Every input() must be wrapped in float(…), as in the code box.' }] }),
     S('Test the zero day', 'Dividing by zero crashes a program. The if total == 0 check is what keeps it running on a day with no sales. Testing the edge case proves the check works.',
       'Run the program again (F5) and type 0 for all three amounts.',
       paste('Paste the output for a zero-sales day', 'No sales today', 'Total: 0.00\nNo sales today', 'The zero-sales run should print No sales today.'),
@@ -213,8 +216,8 @@ INSERT INTO orders VALUES
   ],
   13: [
     S('if, elif, else', 'Python checks the rules from top to bottom and runs the first one that is true, then stops. The four spaces at the start of a line (indentation) tell Python which rule a line belongs to.',
-      py('grades.py', CODE.d13_py).do, tick('The program runs and prints six lines'),
-      { minutes: 10, code: py('', CODE.d13_py).code, fix: PY_FIX }),
+      pyPlan('grades.py', 'd13_py').do, tick('The program runs and prints six lines'),
+      { minutes: 10, fix: PY_FIX }),
     S('Test the edges', 'Bugs hide at the edges: 84.9 vs 85, exactly 70, 49.5. Testing them is how you trust a rule before it decides a student’s grade.',
       'Read the five grade lines the program printed.',
       paste('Paste the five grade lines', look('49\\.5[^\\n]*Fail', '84\\.9[^\\n]*B', '\\b85 A'), '85 A\n84.9 B\n70 B\n50 C\n49.5 Fail', 'Expected: 85 A, 84.9 B, 70 B, 50 C, 49.5 Fail.'),

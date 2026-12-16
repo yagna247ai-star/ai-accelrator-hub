@@ -111,7 +111,7 @@ export function Briefing({ a, code, onDone }: PanelProps) {
     <div><h3 className="h3" style={{ marginBottom: 8 }}><Tr>You will be evaluated on</Tr></h3><ul className="checklist">{c.criteria.map((x: string) => <li key={x}><Target size={16} aria-hidden="true" /><span><Tv v={x} /></span></li>)}</ul></div>
     <fieldset className="q" style={{ border: 0 }}><legend><Tv v={c.check.q} /></legend>
       {c.check.options.map((o: string, i: number) => <label key={i} className={`opt ${res && choice === i ? (res.correct ? 'correct' : 'wrong') : ''}`}><input type="radio" name="brief" checked={choice === i} onChange={() => { setChoice(i); setRes(null); }} /><Tv v={o} /></label>)}
-      {res && <p className={`q-feedback ${res.correct ? 'ok' : 'no'}`}>{res.correct ? <Tr>Exactly.</Tr> : <Tr>Good try — here is the idea:</Tr>}<Tv v={res.why} /></p>}
+      {res && <p className={`q-feedback ${res.correct ? 'ok' : 'no'}`}>{res.correct ? <><Tr>Exactly.</Tr> <Tv v={res.why} /></> : <Tr>Not quite. Think about the situation again, then choose another option.</Tr>}</p>}
     </fieldset>
     {b.err && <p className="field-err" role="alert"><Tv v={b.err} /></p>}
     <div><button className="btn btn-gold" type="button" disabled={choice === null || b.busy} onClick={() => b.run(async () => { const r = await post(`/api/v1/levels/${code}/activities/1`, { choice }); setRes(r); if (r.first) onDone(`Mission briefing complete${r.xp ? ` · +${r.xp} XP` : ''}.`); })}>{a.state === 'completed' ? <Tr>Check answer</Tr> : <Tr>Mark briefing complete</Tr>}</button></div>

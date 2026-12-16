@@ -112,6 +112,11 @@ export const pyFile = (name: string): DoItem[] => [
   'The output appears in the IDLE Shell window.',
 ];
 
+/** Same as pyFile, but the learner writes the program from its plan instead of copying a box. */
+export const pyWriteFile = (name: string): DoItem[] => pyFile(name).map((d, i) => (i === 2
+  ? 'In IDLE choose File → New File. Write the program yourself, one line at a time, following the plan below. Do not paste anything: thinking through each line is the exercise.'
+  : d));
+
 export const PY_FIX: FixItem[] = [
   { problem: 'IndentationError or “unexpected indent”', solution: 'Python uses the spaces at the start of a line. Paste the whole box again into an empty file instead of typing over it.' },
   { problem: 'ModuleNotFoundError: No module named …', solution: 'That package is not installed for this Python yet. Do the install step for today, then run again.' },
