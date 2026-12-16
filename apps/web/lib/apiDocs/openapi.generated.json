@@ -5392,6 +5392,223 @@
     }
    }
   },
+  "/api/v1/hackathons/{id}/builder/publish": {
+   "post": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "post_v1_hackathons_id_builder_publish",
+    "summary": "POST hackathons/{id}/builder/publish",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/hackathons/[id]/builder/publish/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "cohort:manage",
+    "x-rate-limit": {
+     "name": "builder",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   }
+  },
+  "/api/v1/hackathons/{id}/builder/review": {
+   "post": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "post_v1_hackathons_id_builder_review",
+    "summary": "POST hackathons/{id}/builder/review",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/hackathons/[id]/builder/review/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "cohort:manage",
+    "x-rate-limit": {
+     "name": "builder",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "reviewerName": {
+          "type": "string",
+          "maxLength": 200
+         }
+        },
+        "required": [
+         "reviewerName"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/hackathons/{id}/builder": {
+   "get": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "get_v1_hackathons_id_builder",
+    "summary": "GET hackathons/{id}/builder",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/hackathons/[id]/builder/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "cohort:manage",
+    "x-rate-limit": {
+     "name": "builder",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "put_v1_hackathons_id_builder",
+    "summary": "PUT hackathons/{id}/builder",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/hackathons/[id]/builder/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "cohort:manage",
+    "x-rate-limit": {
+     "name": "builder",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {}
+      }
+     }
+    }
+   }
+  },
   "/api/v1/hackathons/{id}/decide": {
    "post": {
     "tags": [

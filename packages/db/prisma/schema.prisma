@@ -38,6 +38,8 @@ model Tenant {
   invitations     Invitation[]
   hackathons      Hackathon[]
   hackathonSeasons HackathonSeason[]
+  hackathonBuilds  HackathonBuild[]
+  hackathonChallenges HackathonChallenge[]
   posts           Post[]
   comments        Comment[]
   reports         Report[]
@@ -499,6 +501,8 @@ model Hackathon {
   cohort  Cohort?          @relation(fields: [cohortId], references: [id])
   entries HackathonEntry[]
   season  HackathonSeason?
+  build      HackathonBuild?
+  challenges HackathonChallenge[]
 
   @@unique([tenantId, slug])
   @@index([tenantId, status])
@@ -521,6 +525,54 @@ model HackathonSeason {
 
   @@index([tenantId, publishedAt])
   @@map("hackathon_seasons")
+}
+
+/// Hackathon Builder (docs/HACKATHON_BUILDER_TEMPLATES_SPEC.md §2a, §6). One row per hackathon.
+/// Rules: lib/hackathon/templateCore.ts (team size, publish gate). Parts validated by lib/domain/hackathonBuilder.ts.
+model HackathonBuild {
+  id              String    @id @default(cuid())
+  tenantId        String
+  hackathonId     String    @unique
+  templateCode    String
+  templateVersion String
+  teamSizeMin     Int
+  teamSizeMax     Int
+  partsJson       String // problem, approach, showcase (zod-validated)
+  reviewedBy      String?
+  reviewedAt      DateTime?
+  publishedAt     DateTime? // null = draft, staff-only
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  hackathon Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, publishedAt])
+  @@map("hackathon_builds")
+}
+
+/// One challenge in a hackathon build. answerKeyJson is SERVER ONLY and must never reach a learner response (AC-4).
+model HackathonChallenge {
+  id            String    @id @default(cuid())
+  tenantId      String
+  hackathonId   String
+  day           Int
+  position      Int
+  kind          String // sql | json | text | table | memo
+  title         String
+  bodyMd        String    @default("")
+  points        Int
+  releaseAt     DateTime
+  answerKeyJson String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  hackathon Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+
+  @@unique([hackathonId, day, position])
+  @@index([tenantId, hackathonId])
+  @@map("hackathon_challenges")
 }
 
 model HackathonEntry {
