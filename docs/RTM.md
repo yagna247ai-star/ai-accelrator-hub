@@ -85,6 +85,7 @@
 | REQ-EXEC-01..20 |36| 20 execution rules (inspect, DB before dependents, no fake, real persistence, env, migrations, seed, tests, verified journeys, never pretend integration) | Process | — |—|—|✅ Followed |
 | REQ-DEL-01 |37| Deliverables: working hub, portals, schema, migrations, API docs, env template, security, deploy, backup, L1 curriculum, 15-level blueprint, GitHub library, AI arch, runbook | Deliverable | Production |—|—|✅ Scaffold + docs |
 | REQ-DEL-02 |37| Also: implemented/awaiting creds/awaiting legal/known limits/risks/perf/prod checklist | Deliverable | Production |—|—|✅ KNOWN/PENDING |
+| REQ-CAP-01 |—| Skills from a resume matched to journey levels: claims stored, resume text discarded, learner can delete | Learning | docs/CAPABILITY_CLAIMS_SPEC.md AC-1..AC-12 (pure + DB tests) | P1 | 1 | 🟡 Built on feature branch; migration 0037 not yet deployed |
 
 **Graph vs Relational split (hybrid Neo4j decision):**
 - Neo4j: Level DAG (REQUIRES), User-Journey-Team relationships, social, leaderboards, recommendations

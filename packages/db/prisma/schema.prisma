@@ -40,6 +40,7 @@ model Tenant {
   hackathonSeasons HackathonSeason[]
   hackathonBuilds  HackathonBuild[]
   githubRepoHides  GithubRepoHide[]
+  skillClaims      SkillClaim[]
   hackathonChallenges HackathonChallenge[]
   posts           Post[]
   comments        Comment[]
@@ -98,6 +99,7 @@ model User {
   passwordResets    PasswordResetToken[]
   githubAccount     GithubAccount?
   githubRepoHides   GithubRepoHide[]
+  skillClaims       SkillClaim[]
   contributions     ProjectContributor[]
   enrollments       Enrollment[]
   progress          Progress[]
@@ -2001,4 +2003,23 @@ model FeedbackFile {
   @@unique([kind, parentId, fileId])
   @@index([parentId])
   @@map("feedback_files")
+}
+
+/// Skill claims from a learner's resume (docs/CAPABILITY_CLAIMS_SPEC.md §4.1). Only the mapped result is stored, never the document.
+model SkillClaim {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String
+  skill     String // one of the nine fixed skills (capabilityCore.ts SKILLS)
+  levelCode String // e.g. DA02_SQL
+  status    String // claimed | unconfirmed
+  source    String // resume (Phase 1); self and placement later
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, skill, levelCode, source])
+  @@index([tenantId, userId])
+  @@map("skill_claims")
 }
