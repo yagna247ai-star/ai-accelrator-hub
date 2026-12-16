@@ -50,6 +50,8 @@ describe('capability claims on the database', () => {
     expect(rows).toContainEqual(expect.objectContaining({ skill: 'SQL', levelCode: 'CAP_DA02_SQL', status: 'claimed', source: 'resume' }));
     expect(rows).toContainEqual(expect.objectContaining({ skill: 'Python', levelCode: 'CAP_DA03_PY', status: 'claimed' }));
     expect(rows.some(r => r.levelCode === 'CAP_DA05_BI')).toBe(false); // unpublished level does not count
+    const view = await listClaims(adult);
+    expect(view.levels.find(l => l.levelCode === 'CAP_DA02_SQL')?.levelTitle).toBe('SQL for Data Analytics'); // a title, not only a code
   });
 
   it('AC-4: a resume with no skill terms stores nothing and returns no levels', async () => {

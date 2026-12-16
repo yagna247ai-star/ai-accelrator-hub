@@ -12,7 +12,7 @@ import { levelSkillMap, parseResumeSkills, claimRows, resumeProblem, type LevelI
 
 export const PILOT_JOURNEY_SLUG = 'data-analytics-journey';
 
-export type ClaimsView = { levels: { levelCode: string; skills: { skill: string; status: string }[] }[] };
+export type ClaimsView = { levels: { levelCode: string; levelTitle: string; skills: { skill: string; status: string }[] }[] };
 
 function parseTopics(tags: string | null): string[] {
   if (!tags) return [];
@@ -34,15 +34,21 @@ async function pilotLevels(tenantId: string): Promise<LevelInput[]> {
   return rows.map(r => ({ code: r.code, title: r.title, topics: parseTopics(r.tags) }));
 }
 
-/** Group claim rows by level for the API (§4.3). Only skill names and statuses. */
-export function groupByLevel(rows: { levelCode: string; skill: string; status: string }[]): ClaimsView {
+/** Group claim rows by level for the API (§4.3). Only skill names, statuses and the level's title. */
+export function groupByLevel(rows: { levelCode: string; skill: string; status: string }[], titles: Map<string, string>): ClaimsView {
   const byLevel = new Map<string, { skill: string; status: string }[]>();
   for (const r of rows) {
     const list = byLevel.get(r.levelCode) ?? [];
     list.push({ skill: r.skill, status: r.status });
     byLevel.set(r.levelCode, list);
   }
-  return { levels: [...byLevel.entries()].map(([levelCode, skills]) => ({ levelCode, skills })) };
+  return { levels: [...byLevel.entries()].map(([levelCode, skills]) => ({ levelCode, levelTitle: titles.get(levelCode) ?? levelCode, skills })) };
+}
+
+/** Level codes to titles for the pilot journey (tenant-scoped). */
+async function pilotLevelTitles(tenantId: string): Promise<Map<string, string>> {
+  const rows = await prisma.level.findMany({ where: { tenantId, journey: { slug: PILOT_JOURNEY_SLUG } }, select: { code: true, title: true } });
+  return new Map(rows.map(r => [r.code, r.title]));
 }
 
 /**
@@ -71,7 +77,7 @@ export async function saveResumeClaims(ctx: Ctx, text: unknown): Promise<ClaimsV
     await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'capability.resume_parsed', resourceType: 'SkillClaim', after: { claims: rows.length } });
   });
 
-  return groupByLevel(rows);
+  return groupByLevel(rows, new Map(levels.map(l => [l.code, l.title])));
 }
 
 /** AC-9: a learner reads only their own claims, in their own tenant. */
@@ -82,7 +88,7 @@ export async function listClaims(ctx: Ctx): Promise<ClaimsView> {
     select: { levelCode: true, skill: true, status: true },
     orderBy: [{ levelCode: 'asc' }, { skill: 'asc' }],
   });
-  return groupByLevel(rows);
+  return groupByLevel(rows, await pilotLevelTitles(ctx.tenantId));
 }
 
 /** AC-7: deletes every resume claim of this learner. */

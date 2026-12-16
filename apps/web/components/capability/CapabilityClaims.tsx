@@ -10,7 +10,7 @@ import { Tv } from '@/components/i18n/Tv';
 import { ProfileInput } from '@/components/tools/ProfileInput';
 
 type Skill = { skill: string; status: 'claimed' | 'unconfirmed' };
-type Claims = { levels: { levelCode: string; skills: Skill[] }[] };
+type Claims = { levels: { levelCode: string; levelTitle: string; skills: Skill[] }[] };
 
 export function CapabilityClaims() {
   const t = useT();
@@ -53,8 +53,8 @@ export function CapabilityClaims() {
         {notice && <p className="muted small" role="status"><Tv v={notice} /></p>}
       </div>
       {claims && (hasClaims ? claims.levels.map(l => (
-        <section key={l.levelCode} className="card card-pad stack gap-8" aria-label={l.levelCode}>
-          <h2 className="h3">{l.levelCode}</h2>
+        <section key={l.levelCode} className="card card-pad stack gap-8" aria-label={l.levelTitle}>
+          <h2 className="h3"><Tv v={l.levelTitle} /></h2>
           <ul className="stack gap-4 small">{l.skills.map(s => (
             <li key={s.skill}><Tv v={s.skill} /> <span className="muted xs">{s.status === 'unconfirmed' ? t('To confirm') : t('Found in your resume')}</span></li>
           ))}</ul>
