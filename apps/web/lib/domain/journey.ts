@@ -18,7 +18,7 @@ import { checkAll, checkAnswer, judgeAnswers } from './answerQuality';
 import { normaliseShareUrl } from './linkHealthCore';
 import { proofLinkProblem, linkUsedByOthers, linkPrivateProblem, reusedShot, screenshotOffTopic } from './proofRelevance';
 import { fileBytes } from './files';
-import { doText, validateStep, stepPoints, stepsFinished, type GuidedStep, type StepState } from './guidedSteps';
+import { doText, validateStep, stepPoints, stepsFinished, learnerStep, type GuidedStep, type StepState } from './guidedSteps';
 import { DAY_XP, dayStepsFrom, finished, levelComplete, moveOnMessage } from './levelFlowRules';
 
 /* ---------- config helpers ---------- */
@@ -431,7 +431,7 @@ export async function guidedDay(ctx: Ctx, code: string, day: number) {
   const { page, prev } = await loadDay(ctx, code, day);
   const steps = guidedStepsOf(page.payload);
   if (!steps) return null;
-  return { steps, states: statesOf(prev?.steps), dayState: prev?.state ?? 'open' };
+  return { steps: steps.map(learnerStep), states: statesOf(prev?.steps), dayState: prev?.state ?? 'open' };
 }
 
 /** Do one step: checked against its rule, points awarded once. The day is done when every step is done or skipped. */

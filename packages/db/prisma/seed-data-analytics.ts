@@ -18,6 +18,7 @@ import { readFileSync, readdirSync, existsSync } from 'fs';
 import { join, resolve } from 'path';
 import { MODULES, buildModule } from './data-analytics-activities';
 import { GENERIC_GUIDED } from '../../../apps/web/lib/domain/genericGuided';
+import { splitDayForLearner } from '../../../apps/web/lib/domain/dayLearnerView';
 
 const prisma = new PrismaClient();
 const JOURNEY_SLUG = 'data-analytics-journey';
@@ -181,7 +182,9 @@ async function seedLevels(ctx: Awaited<ReturnType<typeof setupJourney>>, days: R
     for (const d of dayRows) {
       const position = d.day;
       const steps = GENERIC_GUIDED[d.day];
-      const payload = JSON.stringify({ body: d.body, day: d.day, module: l.code, ...(steps ? { steps } : {}) });
+      // Learners get the problem, the idea and the task; the answer key and the full solution are kept for reviewers only.
+      const split = splitDayForLearner(d.body);
+      const payload = JSON.stringify({ body: split.learner, reviewer: split.reviewer, day: d.day, module: l.code, ...(steps ? { steps } : {}) });
       const existing = await prisma.content.findFirst({ where: { levelId: lv.id, kind: 'md', position } });
       if (existing) await prisma.content.update({ where: { id: existing.id }, data: { title: `Day ${d.day} — ${d.title}`, payload, durationMin: 270 } });
       else await prisma.content.create({ data: { levelId: lv.id, kind: 'md', position, title: `Day ${d.day} — ${d.title}`, payload, durationMin: 270 } });

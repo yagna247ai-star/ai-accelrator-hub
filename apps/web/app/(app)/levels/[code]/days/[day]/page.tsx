@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Lock, ChevronLeft, ChevronRight, ListChecks } from 'lucide-react';
-import { STEP_POINTS } from '@/lib/domain/guidedSteps';
+import { STEP_POINTS, learnerStep } from '@/lib/domain/guidedSteps';
 import { prisma } from '@/lib/prisma';
 import { hasPerm, requirePerm } from '@/lib/server/context';
 import { getEnrollment } from '@/lib/domain/journey';
@@ -55,7 +55,7 @@ async function DayPage({ params, searchParams }: { params: Promise<{ code: strin
   const steps = translatedSteps.length === englishSteps.length ? translatedSteps : englishSteps;
   const mine = await prisma.dayProgress.findUnique({ where: { enrollmentId_levelId_day: { enrollmentId: enrollment.id, levelId: level.id, day: dayNo } }, select: { state: true, xpEarned: true, steps: true } });
   // Guided days: the task as step cards (concept, do, check, points) instead of a ticklist and one screenshot.
-  const guided = guidedStepsOf(content.payload);
+  const guided = guidedStepsOf(content.payload)?.map(learnerStep) ?? null;
   // docs/DAY_TIME_ESTIMATE_SPEC.md: the header's time is the lesson's reading time plus this day's steps, not a flat 4 h 30 min.
   const blocks = parseMarkdown(withDayTime(translated ?? body, guided ? dayMinutes(body, guided.map(g => g.minutes)) : null));
   const materials = await learnerMaterials(ctx, content.id); // docs/DAY_MATERIALS_SPEC.md

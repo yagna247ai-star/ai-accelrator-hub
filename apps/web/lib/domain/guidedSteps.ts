@@ -64,9 +64,23 @@ export function validateStep(step: GuidedStep, input: StepInput): StepResult {
     if (!text) return { ok: false, reason: 'Paste the output you got.' };
     if (text.length > 20000) return { ok: false, reason: 'Paste only the relevant lines of the output.' };
     let re: RegExp; try { re = new RegExp(c.pattern, 'im'); } catch { return { ok: true }; }
-    return re.test(text) ? { ok: true } : { ok: false, reason: c.fail };
+    // The expected output is never sent back: a wrong paste gets the same generic reason, so the answer cannot be read off the error.
+    return re.test(text) ? { ok: true } : { ok: false, reason: PASTE_FAIL };
   }
   return input.fileOk ? { ok: true } : { ok: false, reason: 'Upload a screenshot of your work for this step.' };
+}
+
+export const PASTE_FAIL = 'That output does not match this step. Re-read what the step asks you to check, run it again, and paste the lines you got.';
+
+/**
+ * What the learner's browser may receive for a step: the task, the hint and what to look for.
+ * The regex, the sample output and the failure text are removed, so copying an answer from the page does not pass.
+ * The server still checks every paste against the full step definition.
+ */
+export function learnerStep(s: GuidedStep): GuidedStep {
+  const c = s.check;
+  const check: StepCheck = c.kind === 'paste' ? { kind: 'paste', prompt: c.prompt, pattern: '', fail: PASTE_FAIL } : c;
+  return { ...s, check, ...(s.see ? { see: s.see.map(x => ({ text: x.text })) } : {}) };
 }
 
 /** Per-step progress stored with the day: index → result. */
