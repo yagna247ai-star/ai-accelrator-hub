@@ -81,6 +81,9 @@
    "name": "leaderboard"
   },
   {
+   "name": "learners"
+  },
+  {
    "name": "levels"
   },
   {
@@ -5297,6 +5300,67 @@
     }
    }
   },
+  "/api/v1/github/repos/hide": {
+   "post": {
+    "tags": [
+     "github"
+    ],
+    "operationId": "post_v1_github_repos_hide",
+    "summary": "POST github/repos/hide",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/github/repos/hide/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "repo-hide",
+     "max": 60,
+     "windowMs": 60000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "fullName": {
+          "type": "string",
+          "maxLength": 200
+         },
+         "hidden": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "fullName",
+         "hidden"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/github/repos": {
    "get": {
     "tags": [
@@ -7174,6 +7238,53 @@
      },
      "403": {
       "description": "Signed in without permission."
+     }
+    }
+   }
+  },
+  "/api/v1/learners/{id}/repos": {
+   "get": {
+    "tags": [
+     "learners"
+    ],
+    "operationId": "get_v1_learners_id_repos",
+    "summary": "GET learners/{id}/repos",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/learners/[id]/repos/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "learner-repos",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
      }
     }
    }

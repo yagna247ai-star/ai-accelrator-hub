@@ -78,7 +78,7 @@ export async function projectDetail(ctx: Ctx, id: string) {
   const mine = p.userId === ctx.userId;
   const target = repoTarget({ org: process.env.GITHUB_ORG, orgToken: !!process.env.GITHUB_ORG_TOKEN, learnerConnected: !!me.githubAccount });
   return {
-    id: p.id, title: p.title, problem: p.problem ?? p.description ?? '', solution: p.solution ?? '', tech: parse<string[]>(p.tech, []), links: parse<Link[]>(p.links, []),
+    id: p.id, learnerId: p.user.id, title: p.title, problem: p.problem ?? p.description ?? '', solution: p.solution ?? '', tech: parse<string[]>(p.tech, []), links: parse<Link[]>(p.links, []),
     stage: p.stage, mine, canEdit: mine || ctx.superAdmin, hidden: p.status === 'hidden', at: p.createdAt.toISOString(),
     author: { name: (minor && !mine ? null : p.user.name) || 'Learner', email: authorEmailFor({ email: p.user.email, minor }), github: p.user.githubUsername },
     repos: p.repos.map(r => ({ id: r.id, url: r.repoUrl, fullName: r.fullName, provider: r.provider, createdByApp: r.createdByApp, linkStatus: r.linkStatus })),

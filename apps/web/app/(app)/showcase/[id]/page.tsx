@@ -4,6 +4,7 @@ import { requireCtx } from '@/lib/server/context';
 import { guarded } from '@/lib/server/page';
 import { projectDetail } from '@/lib/domain/projects';
 import { GithubPanel } from '@/components/showcase/GithubPanel';
+import { LearnerRepos } from '@/components/showcase/LearnerRepos';
 import { ProjectForm } from '@/components/showcase/ProjectForm';
 import { Tr } from '@/components/i18n/Tr';
 import { Tv } from '@/components/i18n/Tv';
@@ -37,6 +38,7 @@ async function ProjectPage({ params, searchParams }: { params: Promise<{ id: str
         {p.contributors.length > 0 && <div><h2 className="h4"><Tr>Contributors</Tr></h2><ul style={{ margin: 0, paddingLeft: 18 }}>{p.contributors.map(c => <li key={c.github} className="small">{c.name} (@{c.github}, {c.permission})</li>)}</ul></div>}
       </section>
       <GithubPanel p={JSON.parse(JSON.stringify(p))} flash={sp.github ?? null} />
+      <LearnerRepos learnerId={p.learnerId} />
     </div>
   </>);
 }

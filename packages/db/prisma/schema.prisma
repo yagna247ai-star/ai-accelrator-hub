@@ -39,6 +39,7 @@ model Tenant {
   hackathons      Hackathon[]
   hackathonSeasons HackathonSeason[]
   hackathonBuilds  HackathonBuild[]
+  githubRepoHides  GithubRepoHide[]
   hackathonChallenges HackathonChallenge[]
   posts           Post[]
   comments        Comment[]
@@ -96,6 +97,7 @@ model User {
   memberships       Membership[]
   passwordResets    PasswordResetToken[]
   githubAccount     GithubAccount?
+  githubRepoHides   GithubRepoHide[]
   contributions     ProjectContributor[]
   enrollments       Enrollment[]
   progress          Progress[]
@@ -1429,6 +1431,22 @@ model PasswordResetToken {
 }
 
 // docs/SHOWCASE_GITHUB_SPEC.md: a learner's connected GitHub account. The OAuth token is AES-256-GCM encrypted.
+/// A repo a learner has hidden from their showcase. Only hidden repos are stored; by default every repo shows.
+model GithubRepoHide {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String
+  fullName  String // owner/name on GitHub
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, fullName])
+  @@index([tenantId, userId])
+  @@map("github_repo_hides")
+}
+
 model GithubAccount {
   id          String   @id @default(cuid())
   userId      String   @unique
