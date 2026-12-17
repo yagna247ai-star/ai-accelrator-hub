@@ -1,10 +1,12 @@
 'use client';
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 type CohortOpt = { id: string; name: string };
 
 /** Builder for a hackathon: title, brief, team size and the cohort it belongs to. */
 export function HackathonBuilder({ cohorts }: { cohorts: CohortOpt[] }) {
+  const router = useRouter();
   const [slug, setSlug] = useState('');
   const [title, setTitle] = useState('');
   const [briefMd, setBriefMd] = useState('');
@@ -25,7 +27,8 @@ export function HackathonBuilder({ cohorts }: { cohorts: CohortOpt[] }) {
       });
       const j = await r.json();
       if (!r.ok) { setErr(true); setMsg(j?.error?.message || 'Could not create the hackathon.'); return; }
-      setMsg(`Created "${title}" as a draft. Open it to set the status when teams can start.`);
+      setMsg(`Created "${title}" as a draft. It is in the list above: use Season → to apply a template, or Preview as learner →.`);
+      router.refresh(); // show the new hackathon in the list straight away
       setSlug(''); setTitle(''); setBriefMd('');
     } catch {
       setErr(true); setMsg('Network error. Nothing was saved.');
