@@ -223,3 +223,16 @@ export async function decideHackathon(ctx: Ctx, hackathonId: string, placements:
     return { ok: true as const, placements };
   });
 }
+
+/** Give a hackathon one cohort so it can run a season (HACKATHON_SEASON_TEMPLATE_SPEC §3.6). Refused once a season exists, because a season belongs to its cohort. */
+export async function setHackathonCohort(ctx: Ctx, id: string, cohortId: string) {
+  if (!hasPerm(ctx, 'cohort:manage')) throw forbidden();
+  const h = await prisma.hackathon.findFirst({ where: { id, tenantId: ctx.tenantId }, include: { season: { select: { id: true } } } });
+  if (!h) throw notFound('Hackathon not found.');
+  if (h.season) throw conflict('This hackathon already has a season, so its cohort cannot change. Create a new hackathon for another cohort.');
+  const c = await prisma.cohort.findFirst({ where: { id: cohortId, tenantId: ctx.tenantId }, select: { id: true, name: true } });
+  if (!c) throw notFound('Cohort not found.');
+  await prisma.hackathon.update({ where: { id }, data: { cohortId: c.id } });
+  await audit(prisma, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'hackathon.cohort_set', resourceType: 'Hackathon', resourceId: id, before: { cohortId: h.cohortId }, after: { cohortId: c.id } });
+  return { ok: true as const, cohort: c.name };
+}
