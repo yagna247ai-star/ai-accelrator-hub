@@ -26,6 +26,13 @@ function readConfig(json: string): SeasonConfig | null {
   try { return parseSeason(JSON.parse(json)); } catch { return null; }
 }
 
+/** The season path (seasonPath.ts) is stored in the same JSON under "path"; the schedule schema drops unknown keys, so keep it on save. */
+function keepPath(configJson: string, previous: string | null | undefined): string {
+  let prev: unknown;
+  try { prev = (JSON.parse(previous ?? '{}') as { path?: unknown }).path; } catch { prev = undefined; }
+  return prev === undefined ? configJson : JSON.stringify({ ...JSON.parse(configJson), path: prev });
+}
+
 function parseOrThrow(input: unknown): SeasonConfig {
   try { return parseSeason(input); } catch (e) {
     if (e instanceof ZodError) {
@@ -97,7 +104,7 @@ export async function saveSeason(ctx: Ctx, hackathonId: string, input: unknown) 
   const h = await hackathonFor(ctx, hackathonId);
   if (!h.cohortId) throw badRequest('A season belongs to one cohort. Pick a cohort for this hackathon first.');
   const config = parseOrThrow(input);
-  const configJson = JSON.stringify(config);
+  const configJson = keepPath(JSON.stringify(config), h.season?.configJson);
   const row = await prisma.$transaction(async tx => {
     const saved = await tx.hackathonSeason.upsert({
       where: { hackathonId },

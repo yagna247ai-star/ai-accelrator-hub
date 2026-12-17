@@ -41,6 +41,7 @@ model Tenant {
   hackathonBuilds  HackathonBuild[]
   githubRepoHides  GithubRepoHide[]
   skillClaims      SkillClaim[]
+  seasonProgress   SeasonActivityProgress[]
   hackathonChallenges HackathonChallenge[]
   posts           Post[]
   comments        Comment[]
@@ -100,6 +101,7 @@ model User {
   githubAccount     GithubAccount?
   githubRepoHides   GithubRepoHide[]
   skillClaims       SkillClaim[]
+  seasonProgress    SeasonActivityProgress[]
   contributions     ProjectContributor[]
   enrollments       Enrollment[]
   progress          Progress[]
@@ -526,9 +528,32 @@ model HackathonSeason {
 
   tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   hackathon Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+  progress  SeasonActivityProgress[]
 
   @@index([tenantId, publishedAt])
   @@map("hackathon_seasons")
+}
+
+/// docs/HACKATHON_SEASON_TEMPLATE_SPEC.md §3.5: one learner's progress through one path activity (cards read, completion, points given).
+model SeasonActivityProgress {
+  id          String    @id @default(cuid())
+  tenantId    String
+  seasonId    String
+  userId      String
+  activityKey String // "<week>-<key>", see seasonPathCore.activityKey
+  seen        String    @default("[]") // JSON array of card indexes read
+  completedAt DateTime?
+  xp          Int       @default(0) // points given for this activity (once; kept after a reset)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  season HackathonSeason  @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([seasonId, userId, activityKey])
+  @@index([tenantId, userId])
+  @@map("season_activity_progress")
 }
 
 /// Hackathon Builder (docs/HACKATHON_BUILDER_TEMPLATES_SPEC.md §2a, §6). One row per hackathon.

@@ -4,6 +4,8 @@ import { requirePerm } from '@/lib/server/context';
 import { guarded } from '@/lib/server/page';
 import { seasonEditor } from '@/lib/domain/hackathonSeason';
 import { SeasonBuilder } from '@/components/admin/SeasonBuilder';
+import { pathEditor } from '@/lib/domain/seasonPath';
+import { SeasonPathEditor } from '@/components/admin/SeasonPathEditor';
 
 export const metadata = { title: 'Season builder' };
 export const dynamic = 'force-dynamic';
@@ -14,15 +16,18 @@ async function SeasonPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   let d;
   try { d = await seasonEditor(ctx, id); } catch { notFound(); }
+  const pe = d.cohort ? await pathEditor(ctx, id) : null;
   return (<>
     <section className="ph ph-plain">
       <h1 id="pageTitle">Season · {d.hackathon.title}</h1>
-      <p className="desc">Six weekly build tasks plus an unranked Week 0. Learners submit each task on its level activity page, so reviews, points and ranks work as usual. <Link className="link" href="/admin/seasons">← All seasons</Link></p>
+      <p className="desc">Invite participants, apply the season path template, then set the schedule and publish. Six weekly build tasks plus an unranked Week 0. Learners submit each task on its level activity page, so reviews, points and ranks work as usual. <Link className="link" href="/admin/seasons">← All seasons</Link></p>
     </section>
     <div style={{ marginTop: 18, maxWidth: 960 }}>
       {!d.cohort
         ? <section className="card card-pad"><p>A season belongs to one cohort. This hackathon is open to all cohorts, so create a new hackathon for one cohort to run a season.</p></section>
-        : <SeasonBuilder hackathonId={d.hackathon.id} slug={d.hackathon.slug} cohort={d.cohort} levels={d.levels} initial={d.config} publishedAt={d.publishedAt ? d.publishedAt.toISOString() : null} problems={d.problems} />}
+        : <>{pe && <SeasonPathEditor hackathonId={d.hackathon.id} slug={d.hackathon.slug} e={pe} />}
+          <h2 className="h3" style={{ margin: '22px 0 10px' }}>Schedule, weekly tasks and publishing</h2>
+          <SeasonBuilder hackathonId={d.hackathon.id} slug={d.hackathon.slug} cohort={d.cohort} levels={d.levels} initial={d.config} publishedAt={d.publishedAt ? d.publishedAt.toISOString() : null} problems={d.problems} /></>}
     </div>
   </>);
 }
