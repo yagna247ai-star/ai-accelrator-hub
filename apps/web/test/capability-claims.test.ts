@@ -2,7 +2,7 @@
  * Capability claims on the database (docs/CAPABILITY_CLAIMS_SPEC.md AC-2, AC-4 to AC-10). Runs on the test database.
  * Each test sets its own state, so the order of tests does not matter.
  */
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { register } from '@/lib/domain/account';
@@ -41,6 +41,12 @@ beforeAll(async () => {
       create: { tenantId: adult.tenantId, journeyId: journey.id, code: l.code, idx: l.idx, title: l.title, tags: l.tags, isPublished: l.isPublished },
     });
   }
+});
+
+// The pilot journey slug is also the app's fallback default course (FALLBACK_DEFAULT_SLUG). Left published in the shared test
+// institution without a Level 1, it would stop later test sign-ups from being enrolled, so it is unpublished when this file ends.
+afterAll(async () => {
+  await prisma.journey.updateMany({ where: { tenantId: adult.tenantId, slug: PILOT_JOURNEY_SLUG }, data: { isPublished: false } });
 });
 
 describe('capability claims on the database', () => {

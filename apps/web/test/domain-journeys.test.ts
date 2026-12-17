@@ -43,8 +43,8 @@ describe('Domain journeys (integration)', () => {
   let learner: Ctx, other: Ctx;
   beforeAll(async () => {
     const y = new Date().getFullYear();
-    await register({ name: 'Energy Learner', email: EMAIL.energy, password: 'Energyxx@1234', birthYear: y - 24, journeySlug: 'da-energy-utilities', acceptTerms: true } as never);
-    await register({ name: 'Other Learner', email: EMAIL.other, password: 'Otherxxx@1234', birthYear: y - 25, journeySlug: 'da-education', acceptTerms: true } as never);
+    await register({ name: 'Energy Learner', email: EMAIL.energy, password: 'Energyxx@1234', birthYear: y - 24, journeySlug: 'da-energy-utilities', acceptTerms: true, confirmNewAccount: true } as never);
+    await register({ name: 'Other Learner', email: EMAIL.other, password: 'Otherxxx@1234', birthYear: y - 25, journeySlug: 'da-education', acceptTerms: true, confirmNewAccount: true } as never);
     [learner, other] = await Promise.all([EMAIL.energy, EMAIL.other].map(ctxFor));
     const os = await import('os'); const path = await import('path'); const fs = await import('fs');
     process.env.UPLOAD_DIR = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'hub-domain-'));

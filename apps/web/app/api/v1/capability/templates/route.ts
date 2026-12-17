@@ -8,4 +8,4 @@ const input = z.object({
   levelCode: z.string().min(1).max(60), name: z.string().max(80), skill: z.string().max(40), threshold: z.number().int(),
   rules: z.object({ plans: z.boolean(), code: z.boolean(), fixes: z.boolean(), samples: z.boolean() }), active: z.boolean(),
 });
-export const PUT = route(async (req) => { const { levelCode, ...t } = await body(req, input); return saveTemplate(await requireCtx(), levelCode, t); }, { limit: { name: 'capability-templates', max: 60, windowMs: 60_000 } });
+export const PUT = route(async (req) => { const ctx = await requireCtx(); const { levelCode, ...t } = await body(req, input); return saveTemplate(ctx, levelCode, t); }, { limit: { name: 'capability-templates', max: 60, windowMs: 60_000 } });

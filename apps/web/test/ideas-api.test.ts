@@ -179,7 +179,7 @@ describe('Reviewer fixes M4, M7, L8: other institutions, hidden ideas, the simil
   it('M7: a hidden idea cannot be the target of a merge', async () => {
     const a = (await createIdea(asha, goodIdea('Hidden merge target idea'))).idea, b = (await createIdea(ravi, goodIdea('Merge into hidden one'))).idea;
     await adminSetIdeaHidden(admin, a.id, true);
-    await expect(mergeIdeas(admin, b.id, a.id)).rejects.toMatchObject({ status: 404 });
+    await expect(mergeIdeas(admin, b.id, a.id)).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/hidden/) }); // staff can see hidden ideas, so they get the reason, not a 404
   });
   it('M7: the reason for a decline is not shown to the rest of the institution after the idea is looked at again', async () => {
     const { idea } = await createIdea(asha, goodIdea('Idea declined then reopened'));

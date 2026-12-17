@@ -88,8 +88,9 @@ export async function levelPdf(ctx: Ctx, levelId: string): Promise<{ bytes: Uint
   for (const e of await myEnrollments(ctx)) {
     const L = await loadEnrollment(ctx, e.id, e.journey.title, e.journeyId);
     const lv = L.levels.find(l => l.id === levelId); const f = L.facts.get(levelId);
-    if (!lv || !f) continue;
-    if (f.levelState === 'locked') throw notFound('This level is not open yet.');
+    if (!lv) continue;
+    // A level of the learner's journey they have not reached yet has no progress row: it is locked, as the list shows it.
+    if (!f || f.levelState === 'locked') throw notFound('This level is not open yet.');
     const level = buildLevelPack(f);
     const acts = f.activities.map(a => buildActivityPack(f, a.idx)).filter((a): a is NonNullable<typeof a> => !!a);
     const slug = `${e.journey.title}-level-${lv.idx}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

@@ -31,7 +31,7 @@ describe('milestone feed', () => {
     await postWin({ tenantId: adult.tenantId, userId: adult.userId, levelId: level.id, avg: 4 });
     expect(await prisma.post.count({ where: { authorId: adult.userId, kind: 'win', levelCode: level.code } })).toBe(1);
     const p = await prisma.post.findFirstOrThrow({ where: { authorId: adult.userId, kind: 'win', levelCode: level.code } });
-    expect(p.body).toContain('Milestone'); expect(p.body).not.toMatch(/score|XP|@/i);
+    expect(p.body).toContain('Milestone'); expect(p.body).not.toMatch(/\bscore\b|\bXP\b|@/i); // whole words: "Explorer" contains "xp"
     expect(await prisma.notification.count({ where: { userId: adult.userId, template: 'milestone' } })).toBeGreaterThanOrEqual(1);
   });
 

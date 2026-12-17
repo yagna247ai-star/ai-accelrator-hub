@@ -78,7 +78,11 @@ describe('Learning engine', () => {
   it('grades on the server and awards XP exactly once', async () => {
     const before = await totalXp(learner.tenantId, learner.userId);
     const a1 = await completeActivity(learner, L1, 1, { choice: 0 }) as { correct: boolean; xp: number };
-    expect(a1.correct).toBe(false); expect(a1.xp).toBe(5);
+    // A wrong briefing choice does not complete it and gives no points; the learner thinks again (commit 901e1dd).
+    expect(a1.correct).toBe(false); expect(a1.xp).toBe(0);
+    let right = a1;
+    for (let c = 1; !right.correct; c++) right = await completeActivity(learner, L1, 1, { choice: c }) as { correct: boolean; xp: number };
+    expect(right.xp).toBe(5);
     const fail = await completeActivity(learner, L1, 2, { answers: [1, 1, 0, 1, 1] }) as { passed: boolean; xp: number };
     expect(fail.passed).toBe(false); expect(fail.xp).toBe(0);
     const pass = await completeActivity(learner, L1, 2, { answers: [0, 0, 1, 0, 0] }) as { passed: boolean; xp: number };

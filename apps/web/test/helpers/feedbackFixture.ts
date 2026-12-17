@@ -9,7 +9,8 @@ export async function person(tag: string, opts: { admin?: boolean; birthYear?: n
   const email = `fb.${tag}@test.in`;
   const birthYear = opts.birthYear ?? 1990;
   const minor = new Date().getFullYear() - birthYear - 1 < 18;
-  await register({ name: `FB ${tag}`, email, password: PW, birthYear, acceptTerms: true, ...(minor ? { guardianEmail: `guardian.${tag}@test.in` } : {}) });
+  await register({ name: `FB ${tag}`, email, password: PW, birthYear, acceptTerms: true, confirmNewAccount: true, // test people share a name pattern, so the look-alike check would stop them
+    ...(minor ? { guardianEmail: `guardian.${tag}@test.in` } : {}) });
   const u = await prisma.user.findUniqueOrThrow({ where: { email } });
   const m = await prisma.membership.findFirstOrThrow({ where: { userId: u.id } });
   const t = await prisma.tenant.findUniqueOrThrow({ where: { id: m.tenantId }, select: { slug: true, name: true } });

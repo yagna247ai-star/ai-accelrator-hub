@@ -1,7 +1,7 @@
 /**
  * Resources P0 loader and access (docs/RESOURCES_MODULE_SPEC.md AC-2, AC-8, AC-10). Runs on the test database.
  */
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { register } from '@/lib/domain/account';
@@ -9,6 +9,7 @@ import { listResources, levelPdf, addAction, setActionStatus } from '@/lib/domai
 
 const PW = 'Resource-pass-12345';
 let learner: Ctx, staff: Ctx;
+let published: string | null = null;
 const ctxFor = async (email: string, role: Ctx['role'] = 'learner'): Promise<Ctx> => { const u = await prisma.user.findUniqueOrThrow({ where: { email } }); const m = await prisma.membership.findFirstOrThrow({ where: { userId: u.id } }); return { userId: u.id, email, name: u.name ?? '', tenantId: m.tenantId, tenantSlug: '', tenantName: '', role, cohortId: null, superAdmin: false, perms: ['learn:self'] }; };
 
 beforeAll(async () => {
@@ -18,6 +19,13 @@ beforeAll(async () => {
   const u = await prisma.user.create({ data: { email: 'resource.staff@test.in', name: 'Resource Staff', passwordHash: 'x' } });
   await prisma.membership.create({ data: { tenantId: t.id, userId: u.id, roleId: (await prisma.role.findUniqueOrThrow({ where: { code: 'learner' } })).id, status: 'active' } });
   staff = await ctxFor('resource.staff@test.in'); // a person in another institution with no journey
+  // The seed publishes only Level 1. Publish Level 2 for this file so there is a later, locked level; restored in afterAll.
+  const e = await prisma.enrollment.findFirstOrThrow({ where: { userId: learner.userId } });
+  published = (await prisma.level.updateMany({ where: { journeyId: e.journeyId, idx: 2, isPublished: false }, data: { isPublished: true } })).count ? e.journeyId : null;
+});
+
+afterAll(async () => {
+  if (published) await prisma.level.updateMany({ where: { journeyId: published, idx: 2 }, data: { isPublished: false } });
 });
 
 describe('Resources P0', () => {

@@ -130,7 +130,8 @@ describe('Blocker alert', () => {
     const viaMember = await person('issues.supermember');
     await prisma.membership.updateMany({ where: { userId: viaMember.userId, tenantId: viaMember.tenantId }, data: { roleId: (await prisma.role.findUniqueOrThrow({ where: { code: 'super_admin' } })).id } });
     const r = await createIssue(asha, goodIssue('Blocker seen across institutions', { severity: 'blocker' }));
-    const at = (tenantId: string, userId: string) => prisma.notification.findMany({ where: { template: 'issue_blocker', tenantId, userId, payload: { contains: r.issue.id } } });
+    // The home alert links to the issue; the alert in other institutions has no link or id, so it is found by the issue title.
+    const at = (tenantId: string, userId: string) => prisma.notification.findMany({ where: { template: 'issue_blocker', tenantId, userId, payload: { contains: tenantId === asha.tenantId ? r.issue.id : 'Blocker seen across institutions' } } });
     for (const sup of [supRole.id, viaMember.userId]) {
       const home = await at(asha.tenantId, sup); expect(home).toHaveLength(1);
       expect(JSON.parse(home[0].payload ?? '{}').href).toBe(`/admin/issues/${r.issue.id}`);
