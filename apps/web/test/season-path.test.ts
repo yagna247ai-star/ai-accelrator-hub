@@ -9,7 +9,8 @@ import { AppError } from '@/lib/server/errors';
 import { saveSeason, learnerSeason } from '@/lib/domain/hackathonSeason';
 import { learnerPath, activityView, readCard, resetActivity, levelNotes, pathEditor, savePath, readPath, saveAsTemplate, listTemplates, updateTemplate, deleteTemplate, saveValues, generateStep, submitProof } from '@/lib/domain/seasonPath';
 import { langchainProvider } from '@/lib/ai/providers/langchain';
-import { toTemplateFile } from '@/lib/domain/seasonPathCore';
+import { toTemplateFile, EXAMPLE_VALUES } from '@/lib/domain/seasonPathCore';
+import { nicheExample } from '@/lib/domain/nicheExamples';
 
 const expectErr = async (p: Promise<unknown>, status: number) => { await expect(p).rejects.toSatisfy((e: unknown) => e instanceof AppError && e.status === status); };
 const tag = `p${Date.now().toString(36)}`;
@@ -353,5 +354,20 @@ describe('one real project: steps, values, AI and proof', () => {
     const n = await levelNotes(learner, projHackId, 0, NOW);
     expect(n.values.city).toBe('Pune');
     expect(n.proofFor['niche:4']).toMatchObject({ content: 'https://github.com/a/b' });
+  });
+  it('AC-13: on a prompt step, a participant with no niche can make a worked example theirs; the step stays not done; a second pick is refused', async () => {
+    const lv = await prisma.level.findUniqueOrThrow({ where: { id: levelId } });
+    const h = await prisma.hackathon.findUniqueOrThrow({ where: { id: projHackId } });
+    const fresh = await person(lv.tenantId, `t-${tag}`, 'fresh', 'learner', h.cohortId, ['learn:self']);
+    await prisma.enrollment.create({ data: { tenantId: lv.tenantId, userId: fresh.userId, journeyId: lv.journeyId, cohortId: h.cohortId } });
+    const L1 = { level: 1, key: 'answers', step: 0 };
+    const before = await activityView(fresh, projHackId, 1, 'answers', NOW);
+    expect(before.steps!.items[0]).toMatchObject({ prompt: `Data for [e.g. ${EXAMPLE_VALUES.niche}]`, promptRaw: 'Data for {{niche}}' });
+    await expectErr(saveValues(fresh, projHackId, { ...L1, values: { example: 'nope' } }, NOW), 400);
+    const r = await saveValues(fresh, projHackId, { ...L1, values: { example: 'bakery-koramangala' } }, NOW);
+    expect(r.values).toMatchObject({ niche: nicheExample('bakery-koramangala')!.values.niche, city: 'Bengaluru' });
+    expect(r.seen).not.toContain(0);
+    expect((await activityView(fresh, projHackId, 1, 'answers', NOW)).steps!.items[0].prompt).toBe(`Data for ${nicheExample('bakery-koramangala')!.values.niche}`);
+    await expectErr(saveValues(fresh, projHackId, { ...L1, values: { example: 'gym-pune' } }, NOW), 409);
   });
 });

@@ -53,7 +53,7 @@ The season path reads like a course: cards to read, then one weekly task. Partic
 ## 6. Acceptance criteria
 
 - [x] AC-1: Given a step activity, when it is parsed, then each step kind keeps its fields, and a step with a missing required field (prompt text, ask fields, proof checklist, generate outputs) is listed with its Level, activity and step.
-- [x] AC-2: Given project values, when a step, prompt or note is shown, then `{{key}}` is replaced by the participant's value and a missing value shows `FILL IN`.
+- [x] AC-2: Given project values, when a step, prompt or note is shown, then `{{key}}` is replaced by the participant's value; on screen a missing value shows one worked micro-niche example as `[e.g. …]` (a 2-chair dental clinic in Kukatpally, Hyderabad), with a note to finish Week 0 or replace it; a key with no example, and any text sent to the AI, shows `FILL IN`.
 - [x] AC-3: Given read, do and prompt steps, when the participant presses Done on each, then they are stored as done; a check step is done only with every item ticked.
 - [x] AC-4: Given an ask step, when the participant saves answers, then the values are stored (keys and lengths validated), merged with earlier values, and the step is done; a required empty field is refused.
 - [x] AC-5: Given a generate step and an AI provider, when the participant generates, then only the step's output keys are saved from the AI's JSON; with no provider or a bad reply it returns `manual` and saves nothing.
@@ -63,6 +63,8 @@ The season path reads like a course: cards to read, then one weekly task. Partic
 - [x] AC-9: Given the SLN real-project template, when it is checked, then it passes; it has Levels 0–6, Level 0 has ask, generate and proof steps, and every Level 1–6 has a step activity with at least one proof step and a weekly build task.
 - [x] AC-10: Given a participant in another cohort or institution, when they call values, generate or proof, then they are refused; a locked Level is refused for learners.
 - [x] AC-11: Given migration 0040 on a database at 0039, when it is applied, then two tables are added and existing rows are unchanged.
+- [x] AC-12: Given the Week 0 niche step (a generate step with a `niche` output), when a participant opens it, then they see worked data-driven micro-niches (5, with "Show more" for the rest, `lib/domain/nicheExamples.ts`); clicking one fills every output in the edit form, they can change any line, and "Finalise this niche" saves them as their project values, so every later prompt uses them. A "Find more data-driven niches with AI" prompt, filled from their Week 0 answers, can be copied or opened in ChatGPT, Gemini or Claude.
+- [x] AC-13: Given any prompt step in Levels 0–6 and a participant with no niche yet, when they open it, then they see the same worked micro-niches; clicking one fills the prompt with it at once (copy and open in ChatGPT, Gemini or Claude work on that text), and "Make this my niche" saves the example's values (and its city if they have none) without marking the step done. A participant who already has a niche is refused (409) and sees no examples. Later generate steps (Level 5 "Write your offer") offer "Use a worked example", built from the participant's own niche values, to edit and save.
 
 ## 7. Out of scope (Phase C)
 

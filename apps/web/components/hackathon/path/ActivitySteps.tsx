@@ -12,6 +12,8 @@ import { Tr } from '@/components/i18n/Tr';
 import { Tv } from '@/components/i18n/Tv';
 import { useT } from '@/components/i18n/I18nProvider';
 import type { activityView } from '@/lib/domain/seasonPath';
+import { NICHE_EXAMPLES, NICHE_FIRST, MORE_NICHES_PROMPT, nicheExample, workedOutputs } from '@/lib/domain/nicheExamples';
+import { EXAMPLE_VALUES, fillShown } from '@/lib/domain/seasonPathCore';
 
 type View = Awaited<ReturnType<typeof activityView>>;
 type Step = NonNullable<View['steps']>['items'][number];
@@ -40,12 +42,12 @@ export function ActivitySteps({ v }: { v: View }) {
   const step = steps[at];
   const where = { level: v.level.week, key: v.activity.key };
 
-  function after(r: Done) {
+  function after(r: Done, stay = false) {
     setSeen(r.seen);
     if (r.values) setValues(r.values);
     if (r.complete) { setDone(true); if (r.awarded) setAwarded(r.awarded); }
     const next = steps.findIndex(s => !r.seen.includes(s.index));
-    if (next >= 0) setAt(next);
+    if (next >= 0 && !stay) setAt(next);
     router.refresh();
   }
 
@@ -164,8 +166,9 @@ export function ActivitySteps({ v }: { v: View }) {
 }
 
 type Call = <T>(path: string, payload: Record<string, unknown>) => Promise<T | null>;
+type After = (r: Done, stay?: boolean) => void;
 
-function StepBody({ s, busy, values, call, after, seen }: { s: Step; busy: boolean; values: Record<string, string>; call: Call; after: (r: Done) => void; seen: number[] }) {
+function StepBody({ s, busy, values, call, after, seen }: { s: Step; busy: boolean; values: Record<string, string>; call: Call; after: After; seen: number[] }) {
   const t = useT();
   const isDone = seen.includes(s.index);
   const doneBtn = (label: string, extra: Record<string, unknown> = {}, disabled = false) => isDone
@@ -181,7 +184,7 @@ function StepBody({ s, busy, values, call, after, seen }: { s: Step; busy: boole
       {doneBtn(t('I did this'))}
     </div>
   );
-  if (s.kind === 'prompt') return <PromptStep s={s} doneBtn={doneBtn} />;
+  if (s.kind === 'prompt') return <PromptStep s={s} doneBtn={doneBtn} values={values} busy={busy} call={call} after={after} />;
   if (s.kind === 'check') return <CheckStep s={s} doneBtn={doneBtn} />;
   if (s.kind === 'ask') return <AskStep s={s} busy={busy} call={call} after={after} isDone={isDone} />;
   if (s.kind === 'generate') return <GenerateStep s={s} busy={busy} values={values} call={call} after={after} isDone={isDone} />;
@@ -189,16 +192,41 @@ function StepBody({ s, busy, values, call, after, seen }: { s: Step; busy: boole
   return null;
 }
 
-function PromptStep({ s, doneBtn }: { s: Step; doneBtn: (l: string) => React.ReactNode }) {
+function PromptStep({ s, doneBtn, values, busy, call, after }: { s: Step; doneBtn: (l: string) => React.ReactNode; values: Record<string, string>; busy: boolean; call: Call; after: After }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
-  const missing = s.prompt.includes('FILL IN');
+  // docs/HACKATHON_SEASON_PROJECT_SPEC.md AC-13: with no niche yet, pick a worked micro-niche to see this prompt for it, then make it yours.
+  const hasNiche = Boolean(values.niche?.trim());
+  const [picked, setPicked] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const ex = !hasNiche && picked ? nicheExample(picked) : null;
+  const shown = ex ? fillShown(s.promptRaw, { ...values, ...ex.values, city: values.city?.trim() || ex.city })
+    : s.promptRaw ? fillShown(s.promptRaw, values) : s.prompt;
+  const missing = shown.includes('[e.g. ') || shown.includes('FILL IN');
+  const offerExamples = !hasNiche && (missing || ex);
   return (
     <div style={{ display: 'grid', gap: 10 }}>
-      <pre className="sp-code sp-prompt"><code>{s.prompt}</code></pre>
-      {missing && <p className="small" role="note">⚠️ <Tr>Replace every FILL IN with your own words before you send it. Finish the earlier steps to fill them in for you.</Tr></p>}
+      {offerExamples && (
+        <div style={{ display: 'grid', gap: 6 }}>
+          <p className="small" style={{ margin: 0 }}><b><Tr>See this prompt for a real niche</Tr></b> · <span className="muted"><Tr>Click one to fill the prompt.</Tr></span></p>
+          <div className="row gap-8 wrap">
+            {(showAll ? NICHE_EXAMPLES : NICHE_EXAMPLES.slice(0, NICHE_FIRST)).map(x => (
+              <button key={x.id} type="button" className={`btn btn-sm ${picked === x.id ? 'btn-primary' : 'btn-outline'}`} aria-pressed={picked === x.id} onClick={() => { setPicked(x.id); setCopied(false); }} title={x.values.niche}><Tv v={x.label} /></button>
+            ))}
+            {!showAll && NICHE_EXAMPLES.length > NICHE_FIRST && <button type="button" className="btn btn-text btn-sm" onClick={() => setShowAll(true)}>{t('Show {n} more', { n: NICHE_EXAMPLES.length - NICHE_FIRST })}</button>}
+          </div>
+        </div>
+      )}
+      <pre className="sp-code sp-prompt"><code>{shown}</code></pre>
+      {missing && !ex && <p className="small" role="note">⚠️ <Tr>The parts in [e.g. …] are a worked example. Pick a niche above to see the prompt for it, or finish Week 0 → Find your niche so it uses your own client, problem and data.</Tr></p>}
+      {ex && (
+        <div className="row gap-8 wrap" style={{ alignItems: 'center' }}>
+          <button type="button" className="btn btn-gold btn-sm" disabled={busy} onClick={async () => { const r = await call<Done>('values', { step: s.index, values: { example: ex.id } }); if (r) { setPicked(null); after(r, true); } }}>{busy ? t('Saving…') : `✓ ${t('Make this my niche')}`}</button>
+          <span className="xs muted"><Tr>Every prompt this season then uses it. You can still change any line in Week 0 → Find your niche.</Tr></span>
+        </div>
+      )}
       <div className="row gap-8 wrap">
-        <button type="button" className="btn btn-outline btn-sm" onClick={async () => { try { await navigator.clipboard.writeText(s.prompt); setCopied(true); } catch { /* the text stays selectable */ } }}>{copied ? `✓ ${t('Copied')}` : t('Copy prompt')}</button>
+        <button type="button" className="btn btn-outline btn-sm" onClick={async () => { try { await navigator.clipboard.writeText(shown); setCopied(true); } catch { /* the text stays selectable */ } }}>{copied ? `✓ ${t('Copied')}` : t('Copy prompt')}</button>
         {AIS.map(a => <a key={a.name} className="btn btn-outline btn-sm" href={a.url} target="_blank" rel="noreferrer">{t('Open')} {a.name} ↗</a>)}
       </div>
       {doneBtn(t('I ran it'))}
@@ -242,13 +270,28 @@ function AskStep({ s, busy, call, after, isDone }: { s: Step; busy: boolean; cal
   );
 }
 
-function GenerateStep({ s, busy, values, call, after, isDone }: { s: Step; busy: boolean; values: Record<string, string>; call: Call; after: (r: Done) => void; isDone: boolean }) {
+function GenerateStep({ s, busy, values, call, after, isDone }: { s: Step; busy: boolean; values: Record<string, string>; call: Call; after: After; isDone: boolean }) {
   const t = useT();
   const initial = useMemo(() => Object.fromEntries(s.outputs.map(o => [o.key, values[o.key] ?? o.value ?? ''])), [s.outputs, values]);
   const [form, setForm] = useState<Record<string, string>>(initial);
   const [editing, setEditing] = useState(!s.outputs.every(o => (values[o.key] ?? '').trim()));
   const [note, setNote] = useState('');
   const has = s.outputs.every(o => (form[o.key] ?? '').trim());
+  // docs/HACKATHON_SEASON_PROJECT_SPEC.md AC-12: the niche step offers worked micro-niches to start from, and a prompt to find more.
+  const nicheStep = s.outputs.some(o => o.key === 'niche');
+  const [showAll, setShowAll] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  // AC-13: later generate steps (Level 5 offer) get a worked example built from the participant's own niche.
+  const worked = nicheStep ? null : workedOutputs(s.outputs.map(o => o.key), { ...EXAMPLE_VALUES, ...Object.fromEntries(Object.entries(values).filter(([, x]) => x?.trim())) });
+  const morePrompt = MORE_NICHES_PROMPT.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => values[k]?.trim() || `[your ${k}]`);
+  function pickExample(id: string) {
+    const ex = NICHE_EXAMPLES.find(x => x.id === id); if (!ex) return;
+    const v = ex.values as Record<string, string>;
+    setForm(f => ({ ...f, ...Object.fromEntries(s.outputs.filter(o => v[o.key]).map(o => [o.key, v[o.key]])) }));
+    setPicked(id); setEditing(true);
+    setNote(t('Example loaded. Change any line to make it yours (especially "Why you"), then press Finalise this niche.'));
+  }
 
   async function generate() {
     setNote('');
@@ -263,7 +306,28 @@ function GenerateStep({ s, busy, values, call, after, isDone }: { s: Step; busy:
       <div className="row gap-8 wrap">
         <button type="button" className="btn btn-gold" disabled={busy} onClick={generate}>{busy ? t('Working…') : has ? `↻ ${t('Generate again')}` : `✨ ${t('Generate mine')}`}</button>
         {has && !editing && <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditing(true)}><Tr>Change it / type my own</Tr></button>}
+        {worked && <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => { setForm(f => ({ ...f, ...worked })); setEditing(true); setNote(t('Worked example loaded from your niche. Change it until you would say it out loud, then save.')); }}>💡 <Tr>Use a worked example</Tr></button>}
       </div>
+      {nicheStep && (
+        <section className="sp-examples" aria-label={t('Start from a real example')} style={{ display: 'grid', gap: 8 }}>
+          <p className="small" style={{ margin: 0 }}><b><Tr>Or start from a real example</Tr></b> · <span className="muted"><Tr>Click one: every line below fills in, and every later prompt uses it.</Tr></span></p>
+          <div className="row gap-8 wrap">
+            {(showAll ? NICHE_EXAMPLES : NICHE_EXAMPLES.slice(0, NICHE_FIRST)).map(ex => (
+              <button key={ex.id} type="button" className={`btn btn-sm ${picked === ex.id ? 'btn-primary' : 'btn-outline'}`} aria-pressed={picked === ex.id} disabled={busy} onClick={() => pickExample(ex.id)} title={ex.values.niche}><Tv v={ex.label} /></button>
+            ))}
+            {!showAll && NICHE_EXAMPLES.length > NICHE_FIRST && <button type="button" className="btn btn-text btn-sm" onClick={() => setShowAll(true)}>{t('Show {n} more', { n: NICHE_EXAMPLES.length - NICHE_FIRST })}</button>}
+          </div>
+          <details>
+            <summary className="small"><Tr>Find more data-driven niches with AI</Tr></summary>
+            <pre className="sp-code sp-prompt" style={{ marginTop: 6 }}><code>{morePrompt}</code></pre>
+            <div className="row gap-8 wrap">
+              <button type="button" className="btn btn-outline btn-sm" onClick={async () => { try { await navigator.clipboard.writeText(morePrompt); setCopied(true); } catch { /* the text stays selectable */ } }}>{copied ? `✓ ${t('Copied')}` : t('Copy prompt')}</button>
+              {AIS.map(a => <a key={a.name} className="btn btn-outline btn-sm" href={a.url} target="_blank" rel="noreferrer">{t('Open')} {a.name} ↗</a>)}
+            </div>
+            <p className="xs muted" style={{ margin: '6px 0 0' }}><Tr>Pick the one you like, then press “Change it / type my own” and paste its lines in.</Tr></p>
+          </details>
+        </section>
+      )}
       {note && <p className="small" role="status">{note}</p>}
       {!editing && has && (
         <dl className="sp-result">{s.outputs.map(o => <div key={o.key}><dt className="xs muted">{o.label.toUpperCase()}</dt><dd><Tv v={form[o.key]} /></dd></div>)}</dl>
@@ -277,7 +341,7 @@ function GenerateStep({ s, busy, values, call, after, isDone }: { s: Step; busy:
                 : <input className="input" maxLength={600} value={form[o.key] ?? ''} onChange={e => setForm({ ...form, [o.key]: e.target.value })} />}
             </label>
           ))}
-          <button className="btn btn-gold" disabled={busy || !has}>{busy ? t('Saving…') : isDone ? t('Save changes') : t('Use these')}</button>
+          <button className="btn btn-gold" disabled={busy || !has}>{busy ? t('Saving…') : nicheStep ? (isDone ? t('Save my niche') : `✓ ${t('Finalise this niche')}`) : isDone ? t('Save changes') : t('Use these')}</button>
         </form>
       )}
     </div>

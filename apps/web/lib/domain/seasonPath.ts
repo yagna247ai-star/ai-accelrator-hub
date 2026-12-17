@@ -16,11 +16,12 @@ import { learnerSeason } from './hackathonSeason';
 import { parseSeason, seasonSchedule, seasonVisible, type SeasonConfig } from './hackathonSeasonCore';
 import { randomBytes } from 'node:crypto';
 import {
-  parseTemplateFile, templateMetaSchema, activityTotal, flatSteps, flowCounts, parseValues, mergeValues, askAnswers, aiValues, generatePrompt, proofRules, proofPrompt, proofVerdict, istDayStart, fill, keysIn, PROOF_TRIES_PER_DAY, PROOF_PASS, type Values, customTemplateCode, templateTaskSchema, type TemplateTask,
+  parseTemplateFile, templateMetaSchema, activityTotal, flatSteps, flowCounts, parseValues, mergeValues, askAnswers, aiValues, generatePrompt, proofRules, proofPrompt, proofVerdict, istDayStart, fillShown, keysIn, PROOF_TRIES_PER_DAY, PROOF_PASS, type Values, customTemplateCode, templateTaskSchema, type TemplateTask,
   activityKey, checkPath, flatCards, markRead, parseSeen, pathSchema, seasonXpKey, shortDay, longDay, orderBatches, stageCounts, firstUnread, taskDone,
   type SeasonPath, type PathProblem,
 } from './seasonPathCore';
 import { PATH_TEMPLATES, pathTemplate } from './seasonPathTemplates';
+import { nicheExample } from './nicheExamples';
 
 const staff = (ctx: Ctx) => hasPerm(ctx, 'cohort:manage');
 
@@ -150,16 +151,18 @@ async function stepsView(ctx: Ctx, seasonId: string, week: number, activity: Loc
       const fb = last ? (() => { try { return JSON.parse(last.feedbackJson) as { summary?: string; fixes?: string[] }; } catch { return {}; } })() : null;
       return {
         index: f.index, stage: f.stage, stageName: f.stageName, inStage: f.inStage, stageSteps: f.stageSteps, kind: st.kind,
-        title: fill(st.title, values), body: fill(st.body ?? '', values), takeaway: fill(st.takeaway ?? '', values), code: fill(st.code ?? '', values),
+        title: fillShown(st.title, values), body: fillShown(st.body ?? '', values), takeaway: fillShown(st.takeaway ?? '', values), code: fillShown(st.code ?? '', values),
         fromEarlier: used(keysIn(JSON.stringify(st))),
-        instructions: st.kind === 'do' ? st.instructions.map(x => fill(x, values)) : [],
+        instructions: st.kind === 'do' ? st.instructions.map(x => fillShown(x, values)) : [],
         link: st.kind === 'do' ? st.link ?? null : null,
-        prompt: st.kind === 'prompt' ? fill(st.prompt, values) : '',
-        items: st.kind === 'check' ? st.items.map(x => fill(x, values)) : [],
+        prompt: st.kind === 'prompt' ? fillShown(st.prompt, values) : '',
+        // AC-13: the unfilled prompt, so the screen can preview it with a worked example before the participant picks one.
+        promptRaw: st.kind === 'prompt' ? st.prompt : '',
+        items: st.kind === 'check' ? st.items.map(x => fillShown(x, values)) : [],
         fields: st.kind === 'ask' ? st.fields.map(x => ({ ...x, value: values[x.key] ?? '' })) : [],
         outputs: st.kind === 'generate' ? st.outputs.map(o => ({ ...o, value: values[o.key] ?? '' })) : [],
         proof: st.kind === 'proof' ? {
-          proofKind: st.proofKind, checklist: st.checklist.map(x => fill(x, values)), example: fill(st.example ?? '', values), hosts: st.hosts,
+          proofKind: st.proofKind, checklist: st.checklist.map(x => fillShown(x, values)), example: fillShown(st.example ?? '', values), hosts: st.hosts,
           last: last ? { content: last.content, score: last.score, passed: last.passed, checkedBy: last.checkedBy, summary: fb?.summary ?? '', fixes: fb?.fixes ?? [] } : null,
           triesLeft: Math.max(0, PROOF_TRIES_PER_DAY - proofs.filter(p => p.step === f.index && p.createdAt >= dayStart).length),
           passMark: PROOF_PASS,
@@ -185,8 +188,8 @@ export async function activityView(ctx: Ctx, hackathonId: string, week: number, 
     level: { week: level.week, title: level.title, href: levelHref(h.slug, week), activities: level.activities.length },
     activity: {
       n: idx + 1, key: activity.key, title: activity.title, kind: activity.kind, minutes: activity.minutes, points: activity.points,
-      purpose: activity.purpose ? fill(activity.purpose, values) : activity.purpose, whatYouDo: activity.whatYouDo, youLeaveWith: activity.youLeaveWith.map(x => fill(x, values)),
-      whereYouAre: activity.whereYouAre ? fill(activity.whereYouAre, values) : '', referenceUrl: activity.referenceUrl ?? null, nextUp: activity.nextUp ? fill(activity.nextUp, values) : '',
+      purpose: activity.purpose ? fillShown(activity.purpose, values) : activity.purpose, whatYouDo: activity.whatYouDo, youLeaveWith: activity.youLeaveWith.map(x => fillShown(x, values)),
+      whereYouAre: activity.whereYouAre ? fillShown(activity.whereYouAre, values) : '', referenceUrl: activity.referenceUrl ?? null, nextUp: activity.nextUp ? fillShown(activity.nextUp, values) : '',
     },
     steps,
     cards: cards.map(c => ({ index: c.index, stage: c.stage, stageName: c.stageName, inStage: c.inStage, stageCards: c.stageCards, title: c.card.title, body: c.card.body, whatItIs: c.card.whatItIs ?? null })),
@@ -272,6 +275,17 @@ export async function saveValues(ctx: Ctx, hackathonId: string, input: { level: 
       if (!v) throw badRequest(`${o.label}: please fill this in.`);
       add[o.key] = v;
     }
+  } else if (step.kind === 'prompt') {
+    // AC-13: on any prompt step, a participant with no niche yet can make a worked micro-niche theirs. The step is not marked done.
+    const ex = nicheExample(typeof input.values.example === 'string' ? input.values.example : '');
+    if (!ex) throw badRequest('Pick one of the example niches.');
+    const have = await valuesOf(l.season.id, ctx.userId);
+    if (have.niche?.trim()) throw conflict('You already have a niche. Change it in Week 0 → Find your niche.');
+    add = { ...ex.values, ...(have.city?.trim() ? {} : { city: ex.city }) };
+    const aKey = activityKey(l.level.week, l.activity.key);
+    const row = await prisma.seasonActivityProgress.findUnique({ where: { seasonId_userId_activityKey: { seasonId: l.season.id, userId: ctx.userId, activityKey: aKey } } });
+    const values = await prisma.$transaction(tx => storeValues(tx, ctx, l.season.id, add));
+    return { values, seen: parseSeen(row?.seen), complete: Boolean(row?.completedAt), awarded: 0 };
   } else throw badRequest('This step does not take answers.');
   return prisma.$transaction(async tx => {
     const values = await storeValues(tx, ctx, l.season.id, add);

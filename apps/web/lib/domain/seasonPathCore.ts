@@ -349,6 +349,33 @@ const KEY = /^[a-z][a-z0-9_]{0,29}$/;
 /** AC-2: {{key}} becomes the participant's value; a missing one shows FILL IN. Unknown braces stay as typed. */
 export const fill = (t: string | null | undefined, v: Values) => (t ?? "").replace(/\{\{\s*([a-z][a-z0-9_]{0,29})\s*\}\}/g, (_m, k: string) => (v[k]?.trim() ? v[k].trim() : FILL_IN));
 
+/**
+ * One worked micro-niche, used on screen in place of a value the participant has not set yet, so a step reads like a real
+ * project instead of a blank. Shown as "[e.g. …]" so it is clearly an example. Never sent to the AI (see fill above).
+ */
+export const EXAMPLE_VALUES: Values = {
+  niche: 'Repeat-visit reports for 2-chair dental clinics in Kukatpally, Hyderabad',
+  client: 'Smile Care, a 2-chair dental clinic in Kukatpally',
+  city: 'Hyderabad',
+  problem: 'About 4 in 10 patients never come back for their 6-month check-up, and the clinic finds out months later',
+  why_you: 'I did billing at a hospital for 3 years, and my cousin runs a dental clinic',
+  solution: 'A weekly list of patients due for a check-up, and a live dashboard of repeat visits, built from the clinic billing sheet',
+  kpi: 'repeat visits per month',
+  dataset: 'the billing sheet: date, patient ID, treatment, bill amount, payment mode, doctor',
+  price: '₹4,000 for the first month, then ₹1,500 a month',
+  reach: 'my cousin runs a dental clinic; two of her friends run clinics nearby',
+  work: 'billing executive at a hospital',
+  industry: 'dental and medical clinics',
+};
+export const EXAMPLE_OPEN = '[e.g. ';
+
+/** AC-2 (on screen): like fill, but a missing value shows the worked example as "[e.g. …]"; a key with no example shows FILL IN. */
+export const fillShown = (t: string | null | undefined, v: Values) => (t ?? "").replace(/\{\{\s*([a-z][a-z0-9_]{0,29})\s*\}\}/g, (_m, k: string) =>
+  (v[k]?.trim() ? v[k].trim() : EXAMPLE_VALUES[k] ? `${EXAMPLE_OPEN}${EXAMPLE_VALUES[k]}]` : FILL_IN));
+
+/** Does shown text still carry an example or a FILL IN the participant should replace? */
+export const needsOwnValues = (t: string) => t.includes(EXAMPLE_OPEN) || t.includes(FILL_IN);
+
 /** The value keys a text uses, for the "From your earlier work" panel. */
 export const keysIn = (t: string) => [...new Set([...t.matchAll(/\{\{\s*([a-z][a-z0-9_]{0,29})\s*\}\}/g)].map(m => m[1]))];
 

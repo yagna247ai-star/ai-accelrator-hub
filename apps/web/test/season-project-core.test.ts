@@ -1,10 +1,12 @@
 // One real project, built by doing: pure rules (docs/HACKATHON_SEASON_PROJECT_SPEC.md). No database.
 import { describe, it, expect } from 'vitest';
 import {
-  checkPath, flatSteps, flowCounts, activityTotal, fill, keysIn, FILL_IN, parseValues, mergeValues, askAnswers, jsonIn, aiValues,
+  checkPath, flatSteps, flowCounts, activityTotal, fill, fillShown, needsOwnValues, EXAMPLE_VALUES, keysIn, FILL_IN, MAX_VALUE_CHARS, parseValues, mergeValues, askAnswers, jsonIn, aiValues,
   generatePrompt, proofRules, proofPrompt, proofVerdict, istDayStart, PROOF_PASS, type PathStep,
 } from '@/lib/domain/seasonPathCore';
 import { pathTemplate } from '@/lib/domain/seasonPathTemplates';
+import { NICHE_EXAMPLES, NICHE_FIRST, MORE_NICHES_PROMPT, nicheExample, workedOutputs } from '@/lib/domain/nicheExamples';
+import { SLN_PROJECT_PATH } from '@/lib/domain/seasonProjectTemplate';
 
 const level = (week: number, activities: unknown[]) => ({ week, title: `Level ${week}`, activities });
 const steps = (flow: unknown[], extra = {}) => ({ key: 'act', title: 'Act', kind: 'steps', flow, ...extra });
@@ -58,6 +60,17 @@ describe('AC-2: project values fill every step', () => {
     expect(fill('Price {{price}} / {{kpi}}', { kpi: '  ' })).toBe(`Price ${FILL_IN} / ${FILL_IN}`);
     expect(fill('{{Not A Key}} stays', {})).toBe('{{Not A Key}} stays');
     expect(keysIn('{{city}} and {{niche}} and {{city}}')).toEqual(['city', 'niche']);
+  });
+  it('AC-2: on screen a missing value shows the worked micro-niche example as [e.g. …]; a key with no example shows FILL IN', () => {
+    expect(fillShown('For {{client}} in {{city}}', { city: 'Pune' })).toBe(`For [e.g. ${EXAMPLE_VALUES.client}] in Pune`);
+    expect(fillShown('Number: {{kpi}}', { kpi: '  ' })).toBe(`Number: [e.g. ${EXAMPLE_VALUES.kpi}]`);
+    expect(fillShown('{{made_up}}', {})).toBe(FILL_IN);
+    expect(needsOwnValues(fillShown('{{client}}', {}))).toBe(true);
+    expect(needsOwnValues(fillShown('{{client}}', { client: 'A gym in Pune' }))).toBe(false);
+    // The text sent to the AI never carries the example: generate and proof prompts use fill, which shows FILL IN.
+    expect(fill('{{client}}', {})).toBe(FILL_IN);
+    // Every value the SLN template uses has an example, so a participant never sees a bare FILL IN there.
+    for (const k of ['niche', 'client', 'city', 'problem', 'why_you', 'solution', 'kpi', 'dataset', 'price', 'reach']) expect(EXAMPLE_VALUES[k]).toBeTruthy();
   });
   it('stored values are read safely', () => {
     expect(parseValues('{"city":"Pune","BAD":"x","n":3}')).toEqual({ city: 'Pune' });
@@ -164,5 +177,47 @@ describe('AC-9: the SLN real-project template', () => {
       if (s.kind === 'ask') s.fields.forEach(x => set.add(x.key));
       if (s.kind === 'generate') s.outputs.forEach(x => set.add(x.key));
     }
+  });
+});
+
+describe('AC-12: worked micro-niches on the niche step', () => {
+  const nicheStep = (SLN_PROJECT_PATH as unknown as { levels: { activities: { flow?: { steps: { kind: string; outputs?: { key: string }[] }[] }[] }[] }[] }).levels
+    .flatMap(l => l.activities).flatMap(a => a.flow ?? []).flatMap(f => f.steps)
+    .find(st => st.kind === 'generate' && st.outputs?.some(o => o.key === 'niche'))!;
+  it('AC-12: every example fills every output of the SLN niche step, within the saved-value limit', () => {
+    expect(nicheStep).toBeTruthy();
+    expect(NICHE_EXAMPLES.length).toBeGreaterThan(NICHE_FIRST);
+    for (const ex of NICHE_EXAMPLES) for (const o of nicheStep.outputs!) {
+      const v = (ex.values as Record<string, string>)[o.key];
+      expect(v?.trim(), `${ex.id}.${o.key}`).toBeTruthy();
+      expect(v.length).toBeLessThanOrEqual(MAX_VALUE_CHARS);
+    }
+  });
+  it('AC-12: examples are distinct micro-niches, each with a number to improve', () => {
+    expect(new Set(NICHE_EXAMPLES.map(x => x.id)).size).toBe(NICHE_EXAMPLES.length);
+    expect(new Set(NICHE_EXAMPLES.map(x => x.values.niche)).size).toBe(NICHE_EXAMPLES.length);
+    for (const ex of NICHE_EXAMPLES) expect(ex.values.price).toMatch(/₹/);
+  });
+  it('AC-12: the find-more prompt uses only Week 0 answers', () => {
+    expect(keysIn(MORE_NICHES_PROMPT).sort()).toEqual(['city', 'industry', 'reach']);
+  });
+});
+
+describe('AC-13: worked examples on later levels', () => {
+  it('AC-13: the Level 5 offer step gets worked lines built from the participant\'s own niche', () => {
+    const v = nicheExample('salon-annanagar')!.values;
+    const w = workedOutputs(['offer', 'opening'], v)!;
+    expect(w.offer).toContain(v.client);
+    expect(w.offer).toContain(v.kpi);
+    expect(w.opening).toContain(v.kpi);
+    expect(w.offer.length).toBeLessThanOrEqual(MAX_VALUE_CHARS);
+    expect(workedOutputs(['offer', 'something_else'], v)).toBeNull();
+    expect(workedOutputs([], v)).toBeNull();
+  });
+  it('AC-13: every SLN generate step after Week 0 has a worked example', () => {
+    const gens = (SLN_PROJECT_PATH as unknown as { levels: { week: number; activities: { flow?: { steps: { kind: string; outputs?: { key: string }[] }[] }[] }[] }[] }).levels
+      .filter(l => l.week > 0).flatMap(l => l.activities).flatMap(a => a.flow ?? []).flatMap(f => f.steps).filter(st => st.kind === 'generate');
+    expect(gens.length).toBeGreaterThan(0);
+    for (const g of gens) expect(workedOutputs(g.outputs!.map(o => o.key), EXAMPLE_VALUES)).not.toBeNull();
   });
 });

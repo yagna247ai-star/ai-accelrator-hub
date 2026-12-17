@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireCtx } from '@/lib/server/context';
 import { guarded } from '@/lib/server/page';
-import { fill } from '@/lib/domain/seasonPathCore';
+import { fillShown as fill } from '@/lib/domain/seasonPathCore'; // on screen: a missing value shows the worked example
 import { levelNotes, hackathonIdBySlug } from '@/lib/domain/seasonPath';
 import { PrintButton } from '@/components/hackathon/path/PrintButton';
 import { Tr } from '@/components/i18n/Tr';
