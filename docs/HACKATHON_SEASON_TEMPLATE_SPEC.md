@@ -149,20 +149,39 @@ model SeasonActivityProgress {
 
 ## 6. Acceptance criteria
 
-- [ ] AC-1: Given a season with a path, when a learner opens the season page, then they see the level tabs with dates and locks, and the selected level's words, hero with done count, activity timeline with "You get", get-ready list, class info and next level.
-- [ ] AC-2: Given a season without a path, when the page opens, then today's week list shows unchanged.
-- [ ] AC-3: Given a cards activity, when the learner reads each card, then progress is stored per card, and the activity completes only when every card is read.
-- [ ] AC-4: Given the last card read, when the activity completes, then its points are awarded once; reading again, resetting and finishing again award nothing more.
-- [ ] AC-5: Given an activity in a level that has not opened, when the learner reads a card, then it is refused and nothing is stored.
-- [ ] AC-6: Given a task activity, when its level-activity submission is approved, then the activity shows as done, with no extra points.
-- [ ] AC-7: Given the card format text, when it is parsed, then stages, cards and "What it is" are read correctly, and a stage without cards or a card without text is reported with its line.
-- [ ] AC-8: Given a path with problems (missing title, duplicate activity key, a level outside the season, points outside 0 to 100), when staff save it, then every problem is listed with its level and activity, and nothing is saved.
-- [ ] AC-9: Given the SLN template, when it is validated, then it passes and has six levels, each with words, get-ready items, a class agenda and at least two activities.
-- [ ] AC-10: Given staff with `cohort:manage`, when they apply a template to a season with no learner progress, then the path is filled; with learner progress it is refused; a learner or `cohort:read` is refused.
-- [ ] AC-11: Given a learner in another tenant or cohort, when they call the card or reset routes for a season, then they are refused.
-- [ ] AC-12: Given a learner with two seasons of the same template, when they open either, then the batch switcher lists both, newest first, with the current one marked.
-- [ ] AC-13: Given a finished level, when the learner opens the notes, then the page lists each activity, what they leave with, and the cards read.
-- [ ] AC-14: Given migration 0038 on a database at 0037, when it is applied, then one table is added and existing rows are unchanged.
+- [x] AC-1: Given a season with a path, when a learner opens the season page, then they see the level tabs with dates and locks, and the selected level's words, hero with done count, activity timeline with "You get", get-ready list, class info and next level.
+- [x] AC-2: Given a season without a path, when the page opens, then today's week list shows unchanged.
+- [x] AC-3: Given a cards activity, when the learner reads each card, then progress is stored per card, and the activity completes only when every card is read.
+- [x] AC-4: Given the last card read, when the activity completes, then its points are awarded once; reading again, resetting and finishing again award nothing more.
+- [x] AC-5: Given an activity in a level that has not opened, when the learner reads a card, then it is refused and nothing is stored.
+- [x] AC-6: Given a task activity, when its level-activity submission is approved, then the activity shows as done, with no extra points.
+- [x] AC-7: Given the card format text, when it is parsed, then stages, cards and "What it is" are read correctly, and a stage without cards or a card without text is reported with its line.
+- [x] AC-8: Given a path with problems (missing title, duplicate activity key, a level outside the season, points outside 0 to 100), when staff save it, then every problem is listed with its level and activity, and nothing is saved.
+- [x] AC-9: Given the SLN template, when it is validated, then it passes and has six levels, each with words, get-ready items, a class agenda and at least two activities.
+- [x] AC-10: Given staff with `cohort:manage`, when they apply a template to a season with no learner progress, then the path is filled; with learner progress it is refused; a learner or `cohort:read` is refused.
+- [x] AC-11: Given a learner in another tenant or cohort, when they call the card or reset routes for a season, then they are refused.
+- [x] AC-12: Given a learner with two seasons of the same template, when they open either, then the batch switcher lists both, newest first, with the current one marked.
+- [x] AC-13: Given a finished level, when the learner opens the notes, then the page lists each activity, what they leave with, and the cards read.
+- [x] AC-14: Given migration 0038 on a database at 0037, when it is applied, then one table is added and existing rows are unchanged.
+
+- [x] AC-15: Given a season with a path, when staff click Export, then a `.json` file downloads with `format: "aihub-season-template"`, `version: 1`, the name, the path and the weekly tasks.
+- [x] AC-16: Given an imported file or pasted text, when it is not JSON, has another format, or its path has problems, then every problem is listed and nothing is saved; a valid file replaces the path like a template (refused once learners have progress) and fills weeks with no build task.
+- [x] AC-17: Given a season with a saved path, when staff click Save as template with a name, then the path and weekly tasks are stored for the institution with a `custom-…` code; without a path or a name it is refused.
+- [x] AC-18: Given institution templates, when staff open the template list, then built-in templates come first and then only their own institution's, which they can apply, rename and delete; deleting never changes seasons made from it; a learner or `cohort:read` is refused.
+- [x] AC-19: Given migration 0039 on a database at 0038, when it is applied, then one table (`season_path_templates`) is added and existing rows are unchanged.
+
+## 9. Your own templates (added 2026-12-17)
+
+Decision (owner, 2026-12-17): **both** template files and templates kept in the hub.
+
+1. **Export** downloads the season's *saved* path and weekly tasks as `<name>.season-template.json`, built in the browser.
+2. **Import** takes a file or pasted text in the same format. It is checked by `parseTemplateFile` (format, version, name, tasks, then the whole path with `checkPath`) and applied like a template.
+3. **Save as template** stores the saved path and weekly tasks in `season_path_templates` (tenant-scoped, `code = custom-<name>-<6 hex>`, at most 50 per institution). It appears under "Your institution" in the template list for every admin of that institution.
+4. **Rename / Delete** for institution templates. Built-in templates cannot be changed.
+5. Routes: `GET /api/v1/season-templates`, `PATCH|DELETE /api/v1/season-templates/[id]`, `POST /api/v1/hackathons/[id]/season/templates`, and `PUT /api/v1/hackathons/[id]/season/path` with `{ import }`.
+6. Every change is audited (`season_template.created|updated|deleted`, `hackathon.season_path_imported`).
+7. Migration `0039_season_path_templates`; the paused capability work moves to 0040.
+
 
 ## 7. Out of scope
 

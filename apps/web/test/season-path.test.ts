@@ -2,12 +2,14 @@
  * Season path with the database (docs/HACKATHON_SEASON_TEMPLATE_SPEC.md). Needs TEST_DATABASE_URL (run with `npm test`).
  * Builds its own institution, course, cohorts and people, so it does not depend on the seed.
  */
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi, afterEach } from 'vitest';
 import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { AppError } from '@/lib/server/errors';
 import { saveSeason, learnerSeason } from '@/lib/domain/hackathonSeason';
-import { learnerPath, activityView, readCard, resetActivity, levelNotes, pathEditor, savePath, readPath } from '@/lib/domain/seasonPath';
+import { learnerPath, activityView, readCard, resetActivity, levelNotes, pathEditor, savePath, readPath, saveAsTemplate, listTemplates, updateTemplate, deleteTemplate, saveValues, generateStep, submitProof } from '@/lib/domain/seasonPath';
+import { langchainProvider } from '@/lib/ai/providers/langchain';
+import { toTemplateFile } from '@/lib/domain/seasonPathCore';
 
 const expectErr = async (p: Promise<unknown>, status: number) => { await expect(p).rejects.toSatisfy((e: unknown) => e instanceof AppError && e.status === status); };
 const tag = `p${Date.now().toString(36)}`;
@@ -173,5 +175,183 @@ describe('learner: Levels, cards and points', () => {
   });
   it('AC-10: once a learner has progress, a template can no longer replace the path', async () => {
     await expectErr(savePath(staff, hackId, { template: 'sln-da-path-v1' }), 409);
+  });
+});
+
+describe('your own templates', () => {
+  let ownId: string, ownCode: string;
+  it('AC-17: staff save a season as a template; without a name it is refused; a learner is refused', async () => {
+    await expectErr(saveAsTemplate(staff, hackId, { name: '' }), 400);
+    await expectErr(saveAsTemplate(learner, hackId, { name: 'Mine' }), 403);
+    const t = await saveAsTemplate(staff, hackId, { name: 'Test Season v2', description: 'From the main batch' });
+    expect(t.code).toMatch(/^custom-test-season-v2-[0-9a-f]{6}$/);
+    ownId = t.id; ownCode = t.code;
+    const row = await prisma.seasonPathTemplate.findUniqueOrThrow({ where: { id: t.id } });
+    expect(JSON.parse(row.tasksJson)).toHaveLength(6);
+    expect(JSON.parse(row.pathJson).template).toBe(t.code);
+  });
+  it('AC-18: the list has built-in templates first, then only this institution\'s', async () => {
+    const list = await listTemplates(staff);
+    expect(list.slice(0, 2).map(t => t.own)).toEqual([false, false]);
+    expect(list.filter(t => t.own).map(t => t.code)).toEqual([ownCode]);
+    const otherStaff = { ...otherTenant, userId: otherTenant.userId, perms: ['cohort:manage'] as Ctx['perms'] };
+    expect((await listTemplates(otherStaff)).some(t => t.own)).toBe(false);
+    await expectErr(updateTemplate(otherStaff, ownId, { name: 'Taken' }), 404);
+    await expectErr(listTemplates(reader), 403);
+  });
+  it('AC-18: an institution template applies like a built-in one', async () => {
+    await savePath(staff, tplHackId, { template: ownCode }, NOW);
+    const row = await prisma.hackathonSeason.findUniqueOrThrow({ where: { hackathonId: tplHackId } });
+    expect(readPath(row.configJson)?.name).toBe('Test Season');
+  });
+  it('AC-16: an exported file imports; a broken one is refused and nothing changes', async () => {
+    const file = JSON.stringify(toTemplateFile({ name: 'Imported', description: '', path: { ...readPath((await prisma.hackathonSeason.findUniqueOrThrow({ where: { hackathonId: hackId } })).configJson)!, name: 'Imported Season' }, tasks: [] }));
+    await savePath(staff, tplHackId, { import: file }, NOW);
+    expect(readPath((await prisma.hackathonSeason.findUniqueOrThrow({ where: { hackathonId: tplHackId } })).configJson)?.name).toBe('Imported Season');
+    await expectErr(savePath(staff, tplHackId, { import: '{"format":"other"}' }, NOW), 400);
+    expect(readPath((await prisma.hackathonSeason.findUniqueOrThrow({ where: { hackathonId: tplHackId } })).configJson)?.name).toBe('Imported Season');
+    await expectErr(savePath(staff, hackId, { import: file }, NOW), 409); // learners already started here
+  });
+  it('AC-18: rename and delete; seasons made from it keep their path', async () => {
+    await updateTemplate(staff, ownId, { name: 'Renamed', description: '' });
+    expect((await listTemplates(staff)).find(t => t.code === ownCode)?.name).toBe('Renamed');
+    await deleteTemplate(staff, ownId);
+    expect((await listTemplates(staff)).some(t => t.own)).toBe(false);
+    expect(readPath((await prisma.hackathonSeason.findUniqueOrThrow({ where: { hackathonId: hackId } })).configJson)).not.toBeNull();
+    await expectErr(savePath(staff, tplHackId, { template: ownCode }, NOW), 400);
+  });
+});
+
+
+// ── docs/HACKATHON_SEASON_PROJECT_SPEC.md: step activities with the database ─────────────────────────────────
+describe('one real project: steps, values, AI and proof', () => {
+  let projHackId: string;
+  const STEP_PATH = {
+    template: `steps-${tag}`, name: 'Project Season',
+    levels: [
+      { week: 0, title: 'Find your niche', activities: [{ key: 'niche', title: 'Niche', kind: 'steps', points: 30, flow: [
+        { name: 'Answer', steps: [
+          { kind: 'read', title: 'Read me' },
+          { kind: 'ask', title: 'About you', fields: [{ key: 'city', label: 'City' }, { key: 'industry', label: 'Industry' }] },
+        ] },
+        { name: 'Niche', steps: [
+          { kind: 'generate', title: 'Niche for {{city}}', instruction: 'Suggest a niche', outputs: [{ key: 'niche', label: 'Niche' }, { key: 'client', label: 'Client' }] },
+          { kind: 'check', title: 'Ready', items: ['a', 'b'] },
+          { kind: 'proof', title: 'Repo', checklist: ['A repo for {{client}}'], proofKind: 'link', hosts: ['github.com'] },
+        ] },
+      ] }] },
+      { week: 1, title: 'Level one', activities: [
+        { key: 'answers', title: 'Answers', kind: 'steps', points: 20, flow: [{ name: 'Go', steps: [{ kind: 'prompt', title: 'P', prompt: 'Data for {{niche}}' }] }] },
+        { key: 'build-task', title: 'Build', kind: 'task' },
+      ] },
+      { week: 2, title: 'Level two', activities: [{ key: 'later', title: 'Later', kind: 'steps', flow: [{ name: 'Go', steps: [{ kind: 'read', title: 'R' }] }] }] },
+    ],
+  };
+  const W0 = { level: 0, key: 'niche' };
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  beforeAll(async () => {
+    const h = await prisma.hackathon.findUniqueOrThrow({ where: { id: hackId } });
+    projHackId = (await prisma.hackathon.create({ data: { tenantId: h.tenantId, cohortId: h.cohortId, slug: `proj-${tag}`, title: 'Project season' } })).id;
+    await saveSeason(staff, projHackId, schedule());
+    await savePath(staff, projHackId, { path: STEP_PATH });
+    await prisma.hackathonSeason.update({ where: { hackathonId: projHackId }, data: { publishedAt: new Date('2026-12-20') } });
+  });
+
+  it('AC-11: the two new tables exist and start empty for this season', async () => {
+    const season = await prisma.hackathonSeason.findUniqueOrThrow({ where: { hackathonId: projHackId } });
+    expect(await prisma.seasonLearnerValues.count({ where: { seasonId: season.id } })).toBe(0);
+    expect(await prisma.seasonStepProof.count({ where: { seasonId: season.id } })).toBe(0);
+  });
+  it('rule 7: Week 0 is open with the season and shows on the path', async () => {
+    const p = await learnerPath(learner, projHackId, NOW);
+    expect(p!.levels.map(l => [l.week, l.state])).toEqual([[0, 'open'], [1, 'open'], [2, 'locked']]);
+    expect(p!.levels[0].activities[0]).toMatchObject({ kind: 'steps', cards: 5, read: 0 });
+  });
+  it('AC-3: read is done with Done; ask, generate and proof steps cannot be marked done directly; check needs every item', async () => {
+    expect((await readCard(learner, projHackId, { ...W0, card: 0 }, NOW)).seen).toEqual([0]);
+    await expectErr(readCard(learner, projHackId, { ...W0, card: 1 }, NOW), 400);
+    await expectErr(readCard(learner, projHackId, { ...W0, card: 2 }, NOW), 400);
+    await expectErr(readCard(learner, projHackId, { ...W0, card: 4 }, NOW), 400);
+    await expectErr(readCard(learner, projHackId, { ...W0, card: 3, checked: 1 }, NOW), 400);
+    expect((await readCard(learner, projHackId, { ...W0, card: 3, checked: 2 }, NOW)).seen).toEqual([0, 3]);
+  });
+  it('AC-4: answers are saved and the ask step is done; a missing answer is refused', async () => {
+    await expectErr(saveValues(learner, projHackId, { ...W0, step: 1, values: { city: 'Pune' } }, NOW), 400);
+    const r = await saveValues(learner, projHackId, { ...W0, step: 1, values: { city: 'Pune', industry: 'Clinics', sneaky: 'x' } }, NOW);
+    expect(r.values).toEqual({ city: 'Pune', industry: 'Clinics' });
+    expect(r.seen).toContain(1);
+  });
+  it('AC-5: with no AI configured, generate returns manual and saves nothing', async () => {
+    vi.spyOn(langchainProvider, 'configured').mockReturnValue(false);
+    expect(await generateStep(learner, projHackId, { ...W0, step: 2 }, NOW)).toEqual({ manual: true });
+    const v = await activityView(learner, projHackId, 0, 'niche', NOW);
+    expect(v.steps!.values.niche).toBeUndefined();
+  });
+  it('AC-5: with AI, only the output keys are saved and the step is done; a bad reply is manual', async () => {
+    vi.spyOn(langchainProvider, 'configured').mockReturnValue(true);
+    const chat = vi.spyOn(langchainProvider, 'chat').mockResolvedValueOnce({ text: 'nope', tokensIn: 0, tokensOut: 0, model: 'm', refused: false });
+    expect(await generateStep(learner, projHackId, { ...W0, step: 2 }, NOW)).toEqual({ manual: true });
+    chat.mockResolvedValueOnce({ text: '{"niche":"No-show reports for Pune clinics","client":"Clinics in Pune","city":"Hacked"}', tokensIn: 1, tokensOut: 1, model: 'm', refused: false });
+    const r = await generateStep(learner, projHackId, { ...W0, step: 2 }, NOW);
+    expect(r).toMatchObject({ manual: false, generated: { niche: 'No-show reports for Pune clinics', client: 'Clinics in Pune' } });
+    if (r.manual) throw new Error('expected generated');
+    expect(r.values.city).toBe('Pune');
+    expect(r.seen).toContain(2);
+    expect(chat.mock.calls[1][2][0].content).toContain('Pune');
+  });
+  it('AC-2: the activity page fills values into steps and lists them under "From your earlier work"', async () => {
+    const v = await activityView(learner, projHackId, 0, 'niche', NOW);
+    expect(v.steps!.items[2].title).toBe('Niche for Pune');
+    expect(v.steps!.items[4].proof!.checklist).toEqual(['A repo for Clinics in Pune']);
+    expect(v.steps!.items[4].fromEarlier).toEqual([{ key: 'client', value: 'Clinics in Pune' }]);
+    const l1 = await activityView(learner, projHackId, 1, 'answers', NOW);
+    expect(l1.steps!.items[0].prompt).toBe('Data for No-show reports for Pune clinics');
+  });
+  it('AC-6: a proof failing the rules is stored as a failed try with a fix, and no AI is asked', async () => {
+    vi.spyOn(langchainProvider, 'configured').mockReturnValue(true);
+    const chat = vi.spyOn(langchainProvider, 'chat');
+    const r = await submitProof(learner, projHackId, { ...W0, step: 4, content: 'https://gitlab.com/me/repo' }, NOW);
+    expect(r).toMatchObject({ passed: false, checkedBy: 'rules', score: null });
+    expect(r.fixes[0]).toMatch(/github\.com/);
+    expect(chat).not.toHaveBeenCalled();
+  });
+  it('AC-7: the AI scores the proof; under 6 fails with fixes; 6 or more passes and completes the activity with points once (AC-8)', async () => {
+    vi.spyOn(langchainProvider, 'configured').mockReturnValue(true);
+    const chat = vi.spyOn(langchainProvider, 'chat')
+      .mockResolvedValueOnce({ text: '{"score":4,"summary":"Empty repo","fixes":["Add a README"]}', tokensIn: 0, tokensOut: 0, model: 'm', refused: false })
+      .mockResolvedValueOnce({ text: '{"score":8,"summary":"Looks right","fixes":[]}', tokensIn: 0, tokensOut: 0, model: 'm', refused: false });
+    const low = await submitProof(learner, projHackId, { ...W0, step: 4, content: 'https://github.com/me/client-insight-kit' }, NOW);
+    expect(low).toMatchObject({ passed: false, score: 4, fixes: ['Add a README'], checkedBy: 'ai' });
+    const ok = await submitProof(learner, projHackId, { ...W0, step: 4, content: 'https://github.com/me/client-insight-kit' }, NOW);
+    expect(ok).toMatchObject({ passed: true, score: 8, complete: true, awarded: 30 });
+    expect(chat.mock.calls[0][2][0].content).toContain('A repo for Clinics in Pune');
+    const season = await prisma.hackathonSeason.findUniqueOrThrow({ where: { hackathonId: projHackId } });
+    expect(await prisma.seasonStepProof.count({ where: { seasonId: season.id, userId: learner.userId } })).toBe(3);
+  });
+  it('AC-8: reset clears steps but keeps points and values; finishing again gives no new points', async () => {
+    await resetActivity(learner, projHackId, W0, NOW);
+    const v = await activityView(learner, projHackId, 0, 'niche', NOW);
+    expect(v).toMatchObject({ seen: [], completed: false, xp: 30 });
+    expect(v.steps!.values.niche).toBe('No-show reports for Pune clinics');
+  });
+  it('AC-7: after 10 tries in a day the next is refused', async () => {
+    vi.spyOn(langchainProvider, 'configured').mockReturnValue(false);
+    for (let i = 0; i < 7; i++) await submitProof(learner, projHackId, { ...W0, step: 4, content: 'http://bad' }, NOW);
+    await expectErr(submitProof(learner, projHackId, { ...W0, step: 4, content: 'https://github.com/a/b' }, NOW), 409);
+    const v = await activityView(learner, projHackId, 0, 'niche', NOW);
+    expect(v.steps!.items[4].proof!.triesLeft).toBe(0);
+    expect((await submitProof(learner, projHackId, { ...W0, step: 4, content: 'https://github.com/a/b' }, new Date('2027-01-06T06:00:00Z'))).passed).toBe(true);
+  });
+  it('AC-10: another cohort and another institution are refused; a locked Level is refused for learners', async () => {
+    await expectErr(saveValues(outsider, projHackId, { ...W0, step: 1, values: { city: 'x', industry: 'y' } }, NOW), 404);
+    await expectErr(submitProof(otherTenant, projHackId, { ...W0, step: 4, content: 'https://github.com/a/b' }, NOW), 404);
+    await expectErr(readCard(learner, projHackId, { level: 2, key: 'later', card: 0 }, NOW), 403);
+    await expectErr(generateStep(learner, projHackId, { ...W0, step: 0 }, NOW), 400);
+  });
+  it('§2.6: Level notes carry the participant\'s values and passed proofs', async () => {
+    const n = await levelNotes(learner, projHackId, 0, NOW);
+    expect(n.values.city).toBe('Pune');
+    expect(n.proofFor['niche:4']).toMatchObject({ content: 'https://github.com/a/b' });
   });
 });

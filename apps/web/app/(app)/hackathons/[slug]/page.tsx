@@ -22,7 +22,7 @@ async function HackathonPage({ params, searchParams }: { params: Promise<{ slug:
   const season = await learnerSeason(ctx, b.id); // null for weekend hackathons and for anyone outside the season's cohort
   const path = season ? await learnerPath(ctx, b.id) : null; // the Level view, when the season has a path (HACKATHON_SEASON_TEMPLATE_SPEC)
   const asked = Number((await searchParams).level);
-  const week = path ? pickLevel(path.levels, Number.isInteger(asked) && asked > 0 ? asked : null) : 1;
+  const week = path ? pickLevel(path.levels, Number.isInteger(asked) && asked >= 0 ? asked : null) : 1;
   return (<>
     <section className="ph ph-plain"><h1 id="pageTitle"><Tv v={b.title} /></h1><p className="desc"><Tr>Status:</Tr> <Tv v={b.status} />{b.windows.submitDueAt ? ` · submit by ${new Date(b.windows.submitDueAt).toLocaleString('en-IN')}` : ''}</p></section>
     <article className="card card-pad" style={{ marginTop: 18 }}><h2 className="h3"><Tr>Brief</Tr></h2><p style={{ whiteSpace: 'pre-wrap' }}>{b.briefMd || <Tr>The full brief will be posted when the hackathon opens.</Tr>}</p></article>

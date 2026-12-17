@@ -4,6 +4,7 @@
  * First template: the SLN Data Analytics season (decision S2). A blank six-level shape is offered for any other hackathon.
  */
 import type { SeasonPathInput } from './seasonPathCore';
+import { SLN_PROJECT_PATH, SLN_PROJECT_TASKS } from './seasonProjectTemplate';
 
 export type TemplateTask = { week: number; title: string; brief: string; levelCode: string; activityIdx: number };
 export type PathTemplate = { code: string; name: string; description: string; path: SeasonPathInput; tasks: TemplateTask[] };
@@ -395,6 +396,13 @@ const BLANK: SeasonPathInput = {
 };
 
 export const PATH_TEMPLATES: PathTemplate[] = [
+  {
+    code: 'sln-da-real-project-v1',
+    name: 'SLN real project season (recommended)',
+    description: 'Week 0 finds each participant\'s niche and client; Levels 1–6 build one real project for that client by doing: SQL answers, clean data, an automatic report, a live dashboard, an AI assistant, outreach and Demo Day. AI-checked proof at every step.',
+    path: SLN_PROJECT_PATH,
+    tasks: SLN_PROJECT_TASKS,
+  },
   {
     code: 'sln-da-path-v1',
     name: 'SLN Data Analytics season',

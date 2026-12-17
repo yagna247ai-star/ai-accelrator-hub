@@ -1,0 +1,168 @@
+// One real project, built by doing: pure rules (docs/HACKATHON_SEASON_PROJECT_SPEC.md). No database.
+import { describe, it, expect } from 'vitest';
+import {
+  checkPath, flatSteps, flowCounts, activityTotal, fill, keysIn, FILL_IN, parseValues, mergeValues, askAnswers, jsonIn, aiValues,
+  generatePrompt, proofRules, proofPrompt, proofVerdict, istDayStart, PROOF_PASS, type PathStep,
+} from '@/lib/domain/seasonPathCore';
+import { pathTemplate } from '@/lib/domain/seasonPathTemplates';
+
+const level = (week: number, activities: unknown[]) => ({ week, title: `Level ${week}`, activities });
+const steps = (flow: unknown[], extra = {}) => ({ key: 'act', title: 'Act', kind: 'steps', flow, ...extra });
+const path = (levels: unknown[]) => ({ template: 't', levels });
+const ask = { kind: 'ask', title: 'About you', fields: [{ key: 'city', label: 'City' }, { key: 'goal', label: 'Goal', kind: 'choice', options: ['Client', 'Job'] }, { key: 'note', label: 'Note', required: false }] } as const;
+const proofStep = (o: Record<string, unknown> = {}) => ({ kind: 'proof', title: 'Proof', checklist: ['Shows the repo'], ...o });
+
+describe('AC-1: step activities are parsed and checked', () => {
+  it('AC-1: each step kind keeps its fields', () => {
+    const r = checkPath(path([level(0, [steps([{ name: 'Go', steps: [
+      { kind: 'read', title: 'R', body: 'b', takeaway: 't', code: 'SELECT 1' },
+      { kind: 'do', title: 'D', instructions: ['one'], link: { label: 'Open', url: 'https://sheets.new' } },
+      { kind: 'prompt', title: 'P', prompt: 'Hi {{niche}}' },
+      { kind: 'check', title: 'C', items: ['a', 'b'] },
+      ask,
+      { kind: 'generate', title: 'G', instruction: 'Make it', outputs: [{ key: 'niche', label: 'Niche' }] },
+      proofStep({ hosts: ['github.com'] }),
+    ] }], { whereYouAre: 'Start', nextUp: 'Next', referenceUrl: 'https://github.com/x/y' })])]), 6);
+    expect(r.problems).toEqual([]);
+    const a = r.path!.levels[0].activities[0];
+    const flat = flatSteps(a);
+    expect(flat.map(f => f.step.kind)).toEqual(['read', 'do', 'prompt', 'check', 'ask', 'generate', 'proof']);
+    expect(flat[6].step).toMatchObject({ proofKind: 'link', hosts: ['github.com'], minChars: 20 });
+    expect(a).toMatchObject({ whereYouAre: 'Start', nextUp: 'Next' });
+    expect(activityTotal(a)).toBe(7);
+  });
+  it('AC-1: a step missing a required field is listed with its Level, activity and step', () => {
+    const r = checkPath(path([level(1, [steps([{ name: 'Go', steps: [{ kind: 'read', title: 'ok' }, { kind: 'prompt', title: 'P' }, { kind: 'proof', title: 'X', checklist: [] }, { kind: 'generate', title: 'G', instruction: 'x', outputs: [] }] }])])]), 6);
+    expect(r.path).toBeNull();
+    const where = r.problems.map(p => p.where);
+    expect(where.some(w => w.includes('Level 1') && w.includes('Activity 1') && w.includes('Step 2'))).toBe(true);
+    expect(where.some(w => w.includes('Step 3'))).toBe(true);
+    expect(where.some(w => w.includes('Step 4'))).toBe(true);
+  });
+  it('AC-1: a steps activity with no stages, a bad value key, and a task in Week 0 are refused', () => {
+    expect(checkPath(path([level(1, [steps([])])]), 6).problems.some(p => /steps activity needs/.test(p.message))).toBe(true);
+    expect(checkPath(path([level(1, [steps([{ name: 'Go', steps: [{ ...ask, fields: [{ key: 'Bad Key', label: 'x' }] }] }])])]), 6).path).toBeNull();
+    const w0 = checkPath(path([level(0, [steps([{ name: 'Go', steps: [{ kind: 'read', title: 'R' }] }]), { key: 'build-task', title: 'B', kind: 'task' }])]), 6);
+    expect(w0.problems.some(p => /Week 0 has no build task/.test(p.message))).toBe(true);
+  });
+  it('steps are numbered across stages and counted per stage', () => {
+    const a = { flow: [{ name: 'A', steps: [{ kind: 'read', title: '1' }, { kind: 'read', title: '2' }] }, { name: 'B', steps: [{ kind: 'read', title: '3' }] }] as { name: string; steps: PathStep[] }[] };
+    expect(flatSteps(a).map(f => [f.index, f.stage, f.inStage])).toEqual([[0, 0, 0], [1, 0, 1], [2, 1, 0]]);
+    expect(flowCounts(a, [0, 2])).toEqual([{ name: 'A', read: 1, total: 2, first: 0 }, { name: 'B', read: 1, total: 1, first: 2 }]);
+  });
+});
+
+describe('AC-2: project values fill every step', () => {
+  it('AC-2: {{key}} becomes the value; a missing or blank one shows FILL IN', () => {
+    expect(fill('Clinics in {{city}} for {{ niche }}', { city: 'Pune', niche: 'no-shows' })).toBe('Clinics in Pune for no-shows');
+    expect(fill('Price {{price}} / {{kpi}}', { kpi: '  ' })).toBe(`Price ${FILL_IN} / ${FILL_IN}`);
+    expect(fill('{{Not A Key}} stays', {})).toBe('{{Not A Key}} stays');
+    expect(keysIn('{{city}} and {{niche}} and {{city}}')).toEqual(['city', 'niche']);
+  });
+  it('stored values are read safely', () => {
+    expect(parseValues('{"city":"Pune","BAD":"x","n":3}')).toEqual({ city: 'Pune' });
+    expect(parseValues('not json')).toEqual({});
+    expect(parseValues(null)).toEqual({});
+  });
+});
+
+describe('AC-4: answers and values', () => {
+  it('AC-4: answers keep only the step\'s fields; a required empty field and an unknown choice are refused', () => {
+    const s = ask as unknown as Extract<PathStep, { kind: 'ask' }>;
+    const fields = s.fields.map(f => Object.assign({ kind: 'text', options: [], required: true }, f));
+    const st = { ...s, fields } as Extract<PathStep, { kind: 'ask' }>;
+    expect(askAnswers(st, { city: ' Pune ', goal: 'Job', extra: 'x' })).toEqual({ answers: { city: 'Pune', goal: 'Job', note: '' }, problems: [] });
+    const bad = askAnswers(st, { city: '', goal: 'Fame' });
+    expect(bad.answers).toBeNull();
+    expect(bad.problems).toHaveLength(2);
+  });
+  it('AC-4: values merge over old ones; bad keys, long text and more than 40 keys are refused', () => {
+    expect(mergeValues({ city: 'Pune', niche: 'a' }, { niche: ' b ' })).toEqual({ values: { city: 'Pune', niche: 'b' }, problem: null });
+    expect(mergeValues({}, { 'Bad Key': 'x' }).values).toBeNull();
+    expect(mergeValues({}, { city: 'x'.repeat(601) }).values).toBeNull();
+    const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`k${i}`, 'v']));
+    expect(mergeValues(many, { extra: 'v' }).values).toBeNull();
+    expect(mergeValues(many, { k1: 'changed' }).values?.k1).toBe('changed');
+  });
+});
+
+describe('AC-5: AI generate', () => {
+  const outputs = [{ key: 'niche', label: 'Niche' }, { key: 'price', label: 'Price' }];
+  it('AC-5: only the step\'s output keys are taken, from JSON even inside a code fence', () => {
+    expect(aiValues('```json\n{"niche":"Clinics in Pune","price":15000,"hack":"x"}\n```', outputs)).toEqual({ niche: 'Clinics in Pune', price: '15000' });
+    expect(jsonIn('Sure! {"a":1} hope that helps')).toEqual({ a: 1 });
+  });
+  it('AC-5: a reply missing a key, or not JSON, gives nothing (the participant types instead)', () => {
+    expect(aiValues('{"niche":"x"}', outputs)).toBeNull();
+    expect(aiValues('I cannot help with that', outputs)).toBeNull();
+    expect(aiValues('[1,2]', outputs)).toBeNull();
+  });
+  it('the generate prompt carries the participant\'s values and the exact keys', () => {
+    const p = generatePrompt({ kind: 'generate', title: 'G', instruction: 'Niche for {{city}}', outputs: outputs.map(o => ({ ...o, long: false })) } as Extract<PathStep, { kind: 'generate' }>, { city: 'Pune' });
+    expect(p.user).toContain('Niche for Pune');
+    expect(p.user).toContain('"niche" (Niche)');
+    expect(p.system).toMatch(/JSON/);
+  });
+});
+
+describe('AC-6, AC-7: proof checks', () => {
+  const link = { kind: 'proof', title: 'Repo', checklist: ['A repo'], proofKind: 'link', hosts: ['github.com'], minChars: 20 } as Extract<PathStep, { kind: 'proof' }>;
+  const text = { ...link, proofKind: 'text', hosts: [], minChars: 50 } as Extract<PathStep, { kind: 'proof' }>;
+  it('AC-6: a link must be https and from an allowed host; text must be long enough', () => {
+    expect(proofRules(link, 'http://github.com/a/b')[0]).toMatch(/https/);
+    expect(proofRules(link, 'https://gitlab.com/a/b')[0]).toMatch(/github\.com/);
+    expect(proofRules(link, 'https://github.com/a/client-insight-kit')).toEqual([]);
+    expect(proofRules({ ...link, hosts: ['google.com'] }, 'https://lookerstudio.google.com/r/1')).toEqual([]);
+    expect(proofRules({ ...link, hosts: ['google.com'] }, 'https://evilgoogle.com/x')).toHaveLength(1);
+    expect(proofRules(text, 'too short')[0]).toMatch(/50/);
+    expect(proofRules(text, 'x'.repeat(50))).toEqual([]);
+  });
+  it('AC-7: the AI verdict is read and clamped; 6/10 is the pass mark; at most 3 fixes', () => {
+    expect(proofVerdict('{"score": 7.4, "summary": "Good", "fixes": ["a","b","c","d"]}')).toEqual({ score: 7, summary: 'Good', fixes: ['a', 'b', 'c'] });
+    expect(proofVerdict('{"score": 14}')!.score).toBe(10);
+    expect(proofVerdict('{"summary":"no score"}')).toBeNull();
+    expect(PROOF_PASS).toBe(6);
+  });
+  it('the proof prompt includes the checklist with values filled and the proof', () => {
+    const p = proofPrompt({ ...link, checklist: ['Repo for {{client}}'] }, { client: 'Pune clinics' }, 'https://github.com/a/b');
+    expect(p.user).toContain('1. Repo for Pune clinics');
+    expect(p.user).toContain('https://github.com/a/b');
+  });
+  it('the daily try limit resets at midnight India time', () => {
+    expect(istDayStart(new Date('2027-01-05T20:00:00Z')).toISOString()).toBe('2027-01-05T18:30:00.000Z');
+    expect(istDayStart(new Date('2027-01-05T17:00:00Z')).toISOString()).toBe('2027-01-04T18:30:00.000Z');
+  });
+});
+
+describe('AC-9: the SLN real-project template', () => {
+  const t = pathTemplate('sln-da-real-project-v1')!;
+  const checked = checkPath(t.path, 6);
+  it('AC-9: it passes the path check and has Levels 0 to 6', () => {
+    expect(checked.problems).toEqual([]);
+    expect(checked.path!.levels.map(l => l.week)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+  it('AC-9: Week 0 has ask, generate and proof steps and no build task', () => {
+    const w0 = checked.path!.levels[0];
+    const kinds = w0.activities.flatMap(a => flatSteps(a).map(f => f.step.kind));
+    expect(kinds).toEqual(expect.arrayContaining(['ask', 'generate', 'proof']));
+    expect(w0.activities.some(a => a.kind === 'task')).toBe(false);
+  });
+  it('AC-9: every Level 1–6 has a steps activity with a proof step, and a weekly build task', () => {
+    for (const l of checked.path!.levels.filter(l => l.week > 0)) {
+      expect(l.activities.some(a => a.kind === 'steps' && flatSteps(a).some(f => f.step.kind === 'proof'))).toBe(true);
+      expect(l.activities.filter(a => a.kind === 'task')).toHaveLength(1);
+    }
+    expect(t.tasks.map(x => x.week)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+  it('AC-9: every {{value}} the template uses is set by a Week 0 or earlier step', () => {
+    const levels = checked.path!.levels;
+    const set = new Set<string>();
+    for (const l of levels) for (const a of l.activities) for (const f of flatSteps(a)) {
+      const s = f.step;
+      const used = keysIn(JSON.stringify(s));
+      for (const k of used) expect(set.has(k) || (s.kind === 'generate' && s.outputs.some(o => o.key === k)), `${l.week}/${a.key}/${f.index} uses {{${k}}} before it is set`).toBe(true);
+      if (s.kind === 'ask') s.fields.forEach(x => set.add(x.key));
+      if (s.kind === 'generate') s.outputs.forEach(x => set.add(x.key));
+    }
+  });
+});

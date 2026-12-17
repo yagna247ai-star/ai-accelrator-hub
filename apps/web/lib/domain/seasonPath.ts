@@ -11,9 +11,12 @@ import { badRequest, conflict, forbidden, notFound } from '@/lib/server/errors';
 import { audit } from '@/lib/server/audit';
 import { appUrl } from '@/lib/server/mail';
 import { awardXp } from './xp';
+import { langchainProvider } from '@/lib/ai/providers/langchain';
 import { learnerSeason } from './hackathonSeason';
 import { parseSeason, seasonSchedule, seasonVisible, type SeasonConfig } from './hackathonSeasonCore';
+import { randomBytes } from 'node:crypto';
 import {
+  parseTemplateFile, templateMetaSchema, activityTotal, flatSteps, flowCounts, parseValues, mergeValues, askAnswers, aiValues, generatePrompt, proofRules, proofPrompt, proofVerdict, istDayStart, fill, keysIn, PROOF_TRIES_PER_DAY, PROOF_PASS, type Values, customTemplateCode, templateTaskSchema, type TemplateTask,
   activityKey, checkPath, flatCards, markRead, parseSeen, pathSchema, seasonXpKey, shortDay, longDay, orderBatches, stageCounts, firstUnread, taskDone,
   type SeasonPath, type PathProblem,
 } from './seasonPathCore';
@@ -64,16 +67,16 @@ export async function learnerPath(ctx: Ctx, hackathonId: string, now = new Date(
   const levels = v.path.levels.slice().sort((a, b) => a.week - b.week).map(l => {
     const wk = s.weeks.find(w => w.week === l.week);
     const sw = sched.weeks.find(w => w.week === l.week);
-    const state = wk?.state ?? 'locked';
+    const state = l.week === 0 ? (s ? 'open' : 'locked') : wk?.state ?? 'locked';
     const activities = l.activities.map((a, i) => {
       const p = byKey.get(activityKey(l.week, a.key));
-      const total = a.kind === 'cards' ? flatCards(a).length : 0;
-      const read = a.kind === 'cards' ? parseSeen(p?.seen).filter(x => x < total).length : 0;
+      const total = activityTotal(a);
+      const read = a.kind !== 'task' ? parseSeen(p?.seen).filter(x => x < total).length : 0;
       const taskStatus = a.kind === 'task' ? wk?.task?.status ?? null : null;
       return {
         n: i + 1, key: a.key, title: a.title, kind: a.kind, minutes: a.minutes, points: a.points, youGet: a.youGet,
         cards: total, read,
-        done: a.kind === 'cards' ? !!p?.completedAt : taskDone(taskStatus),
+        done: a.kind !== 'task' ? !!p?.completedAt : taskDone(taskStatus),
         taskStatus,
         href: a.kind === 'task' ? wk?.task?.href ?? null : activityHref(v.h.slug, l.week, a.key),
       };
@@ -126,9 +129,44 @@ async function locate(ctx: Ctx, hackathonId: string, week: number, key: string, 
   const activity = level?.activities.find(a => a.key === key);
   if (!level || !activity) throw notFound('Activity not found.');
   const s = await learnerSeason(ctx, hackathonId, now);
-  const state = s?.weeks.find(w => w.week === week)?.state ?? 'locked';
+  const state = week === 0 ? (s ? 'open' : 'locked') : s?.weeks.find(w => w.week === week)?.state ?? 'locked';
   if (state === 'locked' && !staff(ctx)) throw forbidden(`Level ${week} is not open yet.`);
   return { ...v, level, activity, state, s };
+}
+
+/** The steps of a steps activity, with the participant's values filled in, and each proof step's last try (AC-2, AC-7). */
+async function stepsView(ctx: Ctx, seasonId: string, week: number, activity: Located['activity'], values: Values, now: Date) {
+  if (activity.kind !== 'steps') return null;
+  const flat = flatSteps(activity);
+  const aKey = activityKey(week, activity.key);
+  const proofs = await prisma.seasonStepProof.findMany({ where: { seasonId, userId: ctx.userId, activityKey: aKey }, orderBy: { createdAt: 'desc' }, take: 200 });
+  const dayStart = istDayStart(now);
+  const used = (keys: string[]) => keys.filter(k => values[k]?.trim()).map(k => ({ key: k, value: values[k] }));
+  return {
+    values,
+    items: flat.map(f => {
+      const st = f.step;
+      const last = proofs.find(p => p.step === f.index);
+      const fb = last ? (() => { try { return JSON.parse(last.feedbackJson) as { summary?: string; fixes?: string[] }; } catch { return {}; } })() : null;
+      return {
+        index: f.index, stage: f.stage, stageName: f.stageName, inStage: f.inStage, stageSteps: f.stageSteps, kind: st.kind,
+        title: fill(st.title, values), body: fill(st.body ?? '', values), takeaway: fill(st.takeaway ?? '', values), code: fill(st.code ?? '', values),
+        fromEarlier: used(keysIn(JSON.stringify(st))),
+        instructions: st.kind === 'do' ? st.instructions.map(x => fill(x, values)) : [],
+        link: st.kind === 'do' ? st.link ?? null : null,
+        prompt: st.kind === 'prompt' ? fill(st.prompt, values) : '',
+        items: st.kind === 'check' ? st.items.map(x => fill(x, values)) : [],
+        fields: st.kind === 'ask' ? st.fields.map(x => ({ ...x, value: values[x.key] ?? '' })) : [],
+        outputs: st.kind === 'generate' ? st.outputs.map(o => ({ ...o, value: values[o.key] ?? '' })) : [],
+        proof: st.kind === 'proof' ? {
+          proofKind: st.proofKind, checklist: st.checklist.map(x => fill(x, values)), example: fill(st.example ?? '', values), hosts: st.hosts,
+          last: last ? { content: last.content, score: last.score, passed: last.passed, checkedBy: last.checkedBy, summary: fb?.summary ?? '', fixes: fb?.fixes ?? [] } : null,
+          triesLeft: Math.max(0, PROOF_TRIES_PER_DAY - proofs.filter(p => p.step === f.index && p.createdAt >= dayStart).length),
+          passMark: PROOF_PASS,
+        } : null,
+      };
+    }),
+  };
 }
 
 /** AC-3: the activity page: header, stages, cards, where the learner left off, and the next/previous activity. */
@@ -136,51 +174,162 @@ export async function activityView(ctx: Ctx, hackathonId: string, week: number, 
   const { h, season, path, level, activity, state } = await locate(ctx, hackathonId, week, key, now);
   const row = await prisma.seasonActivityProgress.findUnique({ where: { seasonId_userId_activityKey: { seasonId: season.id, userId: ctx.userId, activityKey: activityKey(week, key) } } });
   const cards = flatCards(activity);
-  const seen = parseSeen(row?.seen).filter(x => x < cards.length);
+  const total = activityTotal(activity);
+  const seen = parseSeen(row?.seen).filter(x => x < total);
   const idx = level.activities.findIndex(a => a.key === key);
-  const nav = (a: (typeof level.activities)[number] | undefined) => (a ? { title: a.title, href: a.kind === 'cards' ? activityHref(h.slug, week, a.key) : levelHref(h.slug, week) } : null);
+  const nav = (a: (typeof level.activities)[number] | undefined) => (a ? { title: a.title, href: a.kind !== 'task' ? activityHref(h.slug, week, a.key) : levelHref(h.slug, week) } : null);
+  const values = await valuesOf(season.id, ctx.userId);
+  const steps = await stepsView(ctx, season.id, week, activity, values, now);
   return {
     hackathon: { id: h.id, slug: h.slug, title: h.title }, seasonName: path.name || h.title, state,
     level: { week: level.week, title: level.title, href: levelHref(h.slug, week), activities: level.activities.length },
     activity: {
       n: idx + 1, key: activity.key, title: activity.title, kind: activity.kind, minutes: activity.minutes, points: activity.points,
-      purpose: activity.purpose, whatYouDo: activity.whatYouDo, youLeaveWith: activity.youLeaveWith,
+      purpose: activity.purpose ? fill(activity.purpose, values) : activity.purpose, whatYouDo: activity.whatYouDo, youLeaveWith: activity.youLeaveWith.map(x => fill(x, values)),
+      whereYouAre: activity.whereYouAre ? fill(activity.whereYouAre, values) : '', referenceUrl: activity.referenceUrl ?? null, nextUp: activity.nextUp ? fill(activity.nextUp, values) : '',
     },
+    steps,
     cards: cards.map(c => ({ index: c.index, stage: c.stage, stageName: c.stageName, inStage: c.inStage, stageCards: c.stageCards, title: c.card.title, body: c.card.body, whatItIs: c.card.whatItIs ?? null })),
-    stages: stageCounts(activity, seen),
-    seen, start: firstUnread(seen, cards.length),
+    stages: activity.kind === 'steps' ? flowCounts(activity, seen) : stageCounts(activity, seen),
+    seen, start: firstUnread(seen, total),
     completed: !!row?.completedAt, xp: row?.xp ?? 0,
     prev: nav(level.activities[idx - 1]), next: nav(level.activities[idx + 1]),
   };
 }
 
 /** AC-3, AC-4: mark a card read; on the last card the activity completes and its points are given once. */
-export async function readCard(ctx: Ctx, hackathonId: string, input: { level: number; key: string; card: number }, now = new Date()) {
-  const { season, activity, state } = await locate(ctx, hackathonId, input.level, input.key, now);
-  if (activity.kind !== 'cards') throw badRequest('This activity is a build task; submit it on its task page.');
-  const total = flatCards(activity).length;
-  if (!Number.isInteger(input.card) || input.card < 0 || input.card >= total) throw badRequest('That card is not in this activity.');
-  const aKey = activityKey(input.level, input.key);
-  return prisma.$transaction(async tx => {
-    const where = { seasonId_userId_activityKey: { seasonId: season.id, userId: ctx.userId, activityKey: aKey } };
-    const row = await tx.seasonActivityProgress.upsert({ where, update: {}, create: { tenantId: ctx.tenantId, seasonId: season.id, userId: ctx.userId, activityKey: aKey } });
-    const r = markRead(parseSeen(row.seen), input.card, total);
-    const finishing = r.complete && !row.completedAt;
-    let awarded = 0;
-    // Points only while the Level is open for a learner: staff previews and closed weeks never award (AC-4, AC-9).
-    if (finishing && row.xp === 0 && activity.points > 0 && state === 'open' && !staff(ctx)) {
-      const a = await awardXp(tx, { tenantId: ctx.tenantId, userId: ctx.userId, amount: activity.points, source: 'season_activity', idempotencyKey: seasonXpKey(season.id, aKey, ctx.userId), metadata: { seasonId: season.id, activityKey: aKey } });
-      awarded = a.amount;
+type Located = Awaited<ReturnType<typeof locate>>;
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+/** Mark one card or step done; on the last one the activity completes and its points are given once (AC-3, AC-4, AC-8). */
+async function markDone(tx: Tx, ctx: Ctx, l: Located, index: number, now: Date) {
+  const total = activityTotal(l.activity);
+  const aKey = activityKey(l.level.week, l.activity.key);
+  const where = { seasonId_userId_activityKey: { seasonId: l.season.id, userId: ctx.userId, activityKey: aKey } };
+  const row = await tx.seasonActivityProgress.upsert({ where, update: {}, create: { tenantId: ctx.tenantId, seasonId: l.season.id, userId: ctx.userId, activityKey: aKey } });
+  const r = markRead(parseSeen(row.seen), index, total);
+  const finishing = r.complete && !row.completedAt;
+  let awarded = 0;
+  // Points only while the Level is open for a learner: staff previews and closed weeks never award.
+  if (finishing && row.xp === 0 && l.activity.points > 0 && l.state === 'open' && !staff(ctx)) {
+    const a = await awardXp(tx, { tenantId: ctx.tenantId, userId: ctx.userId, amount: l.activity.points, source: 'season_activity', idempotencyKey: seasonXpKey(l.season.id, aKey, ctx.userId), metadata: { seasonId: l.season.id, activityKey: aKey } });
+    awarded = a.amount;
+  }
+  await tx.seasonActivityProgress.update({ where: { id: row.id }, data: { seen: JSON.stringify(r.seen), ...(finishing ? { completedAt: now } : {}), ...(awarded ? { xp: awarded } : {}) } });
+  return { seen: r.seen, complete: r.complete, awarded };
+}
+
+/** A step of a steps activity, or a 400. */
+function stepAt(l: Located, index: number) {
+  if (l.activity.kind !== 'steps') throw badRequest('This activity has no steps.');
+  const f = flatSteps(l.activity)[index];
+  if (!Number.isInteger(index) || !f) throw badRequest('That step is not in this activity.');
+  return f.step;
+}
+
+/** AC-3: mark a card read, or a read, do, prompt or check step done (a check step needs every item ticked). */
+export async function readCard(ctx: Ctx, hackathonId: string, input: { level: number; key: string; card: number; checked?: number }, now = new Date()) {
+  const l = await locate(ctx, hackathonId, input.level, input.key, now);
+  if (l.activity.kind === 'task') throw badRequest('This activity is a build task; submit it on its task page.');
+  const total = activityTotal(l.activity);
+  if (!Number.isInteger(input.card) || input.card < 0 || input.card >= total) throw badRequest(l.activity.kind === 'cards' ? 'That card is not in this activity.' : 'That step is not in this activity.');
+  if (l.activity.kind === 'steps') {
+    const step = stepAt(l, input.card);
+    if (step.kind === 'ask' || step.kind === 'generate') throw badRequest('Save your answers to finish this step.');
+    if (step.kind === 'proof') throw badRequest('Send your proof to finish this step.');
+    if (step.kind === 'check' && input.checked !== step.items.length) throw badRequest('Tick every item first.');
+  }
+  return prisma.$transaction(tx => markDone(tx, ctx, l, input.card, now));
+}
+
+async function valuesOf(seasonId: string, userId: string) {
+  const r = await prisma.seasonLearnerValues.findUnique({ where: { seasonId_userId: { seasonId, userId } } });
+  return parseValues(r?.valuesJson);
+}
+
+async function storeValues(tx: Tx, ctx: Ctx, seasonId: string, add: Values) {
+  const row = await tx.seasonLearnerValues.findUnique({ where: { seasonId_userId: { seasonId, userId: ctx.userId } } });
+  const m = mergeValues(parseValues(row?.valuesJson), add);
+  if (!m.values) throw badRequest(m.problem ?? 'Those values cannot be saved.');
+  const valuesJson = JSON.stringify(m.values);
+  await tx.seasonLearnerValues.upsert({ where: { seasonId_userId: { seasonId, userId: ctx.userId } }, update: { valuesJson }, create: { tenantId: ctx.tenantId, seasonId, userId: ctx.userId, valuesJson } });
+  return m.values;
+}
+
+/** AC-4: save an ask step's answers, or the (edited) outputs of a generate step; the step is then done. */
+export async function saveValues(ctx: Ctx, hackathonId: string, input: { level: number; key: string; step: number; values: Record<string, unknown> }, now = new Date()) {
+  const l = await locate(ctx, hackathonId, input.level, input.key, now);
+  const step = stepAt(l, input.step);
+  let add: Values;
+  if (step.kind === 'ask') {
+    const r = askAnswers(step, input.values);
+    if (!r.answers) throw badRequest('A few answers are missing.', Object.fromEntries(r.problems.map((p, i) => [`problem${i + 1}`, p])));
+    add = r.answers;
+  } else if (step.kind === 'generate') {
+    add = {};
+    for (const o of step.outputs) {
+      const v = typeof input.values[o.key] === 'string' ? (input.values[o.key] as string).trim() : '';
+      if (!v) throw badRequest(`${o.label}: please fill this in.`);
+      add[o.key] = v;
     }
-    await tx.seasonActivityProgress.update({ where: { id: row.id }, data: { seen: JSON.stringify(r.seen), ...(finishing ? { completedAt: now } : {}), ...(awarded ? { xp: awarded } : {}) } });
-    return { seen: r.seen, complete: r.complete, awarded };
+  } else throw badRequest('This step does not take answers.');
+  return prisma.$transaction(async tx => {
+    const values = await storeValues(tx, ctx, l.season.id, add);
+    const done = await markDone(tx, ctx, l, input.step, now);
+    return { values, ...done };
+  });
+}
+
+/** AC-5: the AI fills a generate step's outputs from the participant's values. Without AI it returns manual and saves nothing. */
+export async function generateStep(ctx: Ctx, hackathonId: string, input: { level: number; key: string; step: number }, now = new Date()) {
+  const l = await locate(ctx, hackathonId, input.level, input.key, now);
+  const step = stepAt(l, input.step);
+  if (step.kind !== 'generate') throw badRequest('This step does not generate anything.');
+  if (!langchainProvider.configured()) return { manual: true as const };
+  const p = generatePrompt(step, await valuesOf(l.season.id, ctx.userId));
+  let out: Values | null = null;
+  try { out = aiValues((await langchainProvider.chat('season-generate', p.system, [{ role: 'user', content: p.user }])).text, step.outputs); }
+  catch (e) { console.error('season generate failed', e instanceof Error ? e.message : e); }
+  if (!out) return { manual: true as const };
+  return prisma.$transaction(async tx => {
+    const values = await storeValues(tx, ctx, l.season.id, out!);
+    const done = await markDone(tx, ctx, l, input.step, now);
+    return { manual: false as const, generated: out!, values, ...done };
+  });
+}
+
+/** AC-6, AC-7: check a proof (rules, then AI when configured), store the try, and finish the step when it passes. */
+export async function submitProof(ctx: Ctx, hackathonId: string, input: { level: number; key: string; step: number; content: string }, now = new Date()) {
+  const l = await locate(ctx, hackathonId, input.level, input.key, now);
+  const step = stepAt(l, input.step);
+  if (step.kind !== 'proof') throw badRequest('This step does not take a proof.');
+  const content = input.content.trim().slice(0, 8000);
+  const aKey = activityKey(l.level.week, l.activity.key);
+  const tries = await prisma.seasonStepProof.count({ where: { seasonId: l.season.id, userId: ctx.userId, activityKey: aKey, step: input.step, createdAt: { gte: istDayStart(now) } } });
+  if (tries >= PROOF_TRIES_PER_DAY) throw conflict(`You have used all ${PROOF_TRIES_PER_DAY} tries for this step today. Try again tomorrow, or ask your mentor.`);
+  const ruleFixes = proofRules(step, content);
+  let score: number | null = null, passed = false, fixes = ruleFixes, summary = '', checkedBy: 'rules' | 'ai' = 'rules';
+  if (!ruleFixes.length) {
+    if (langchainProvider.configured()) {
+      const p = proofPrompt(step, await valuesOf(l.season.id, ctx.userId), content);
+      let v: ReturnType<typeof proofVerdict> = null;
+      try { v = proofVerdict((await langchainProvider.chat('season-proof', p.system, [{ role: 'user', content: p.user }])).text); }
+      catch (e) { console.error('season proof check failed', e instanceof Error ? e.message : e); }
+      if (v) { checkedBy = 'ai'; score = v.score; passed = v.score >= PROOF_PASS; fixes = passed ? [] : v.fixes; summary = v.summary; }
+      else { passed = true; summary = 'Checked by rules (the AI check was not available).'; }
+    } else { passed = true; summary = 'Checked by rules.'; }
+  }
+  return prisma.$transaction(async tx => {
+    await tx.seasonStepProof.create({ data: { tenantId: ctx.tenantId, seasonId: l.season.id, userId: ctx.userId, activityKey: aKey, step: input.step, content, score, passed, feedbackJson: JSON.stringify({ summary, fixes }), checkedBy, createdAt: now } });
+    const done = passed ? await markDone(tx, ctx, l, input.step, now) : null;
+    return { passed, score, summary, fixes, checkedBy, triesLeft: PROOF_TRIES_PER_DAY - tries - 1, ...(done ?? {}) };
   });
 }
 
 /** AC-5: start the activity again. Cards are unread, the activity is not complete, points already given stay given. */
 export async function resetActivity(ctx: Ctx, hackathonId: string, input: { level: number; key: string }, now = new Date()) {
   const { season, activity } = await locate(ctx, hackathonId, input.level, input.key, now);
-  if (activity.kind !== 'cards') throw badRequest('A build task cannot be reset here.');
+  if (activity.kind === 'task') throw badRequest('A build task cannot be reset here.');
   await prisma.seasonActivityProgress.updateMany({ where: { seasonId: season.id, userId: ctx.userId, activityKey: activityKey(input.level, input.key) }, data: { seen: '[]', completedAt: null } });
   return { ok: true as const };
 }
@@ -192,8 +341,13 @@ export async function levelNotes(ctx: Ctx, hackathonId: string, week: number, no
   const level = v.path.levels.find(l => l.week === week);
   if (!level) throw notFound('Level not found.');
   const s = await learnerSeason(ctx, hackathonId, now);
-  if ((s?.weeks.find(w => w.week === week)?.state ?? 'locked') === 'locked' && !staff(ctx)) throw forbidden(`Level ${week} is not open yet.`);
-  return { hackathon: { slug: v.h.slug, title: v.h.title }, seasonName: v.path.name || v.h.title, level };
+  const state = week === 0 ? (s ? 'open' : 'locked') : s?.weeks.find(w => w.week === week)?.state ?? 'locked';
+  if (state === 'locked' && !staff(ctx)) throw forbidden(`Level ${week} is not open yet.`);
+  // The notes are the participant's own session summary: their values filled in and their passed proofs (spec §2.6).
+  const values = await valuesOf(v.season.id, ctx.userId);
+  const proofs = await prisma.seasonStepProof.findMany({ where: { seasonId: v.season.id, userId: ctx.userId, passed: true, activityKey: { startsWith: `${week}-` } }, orderBy: { createdAt: 'desc' }, select: { activityKey: true, step: true, content: true, score: true } });
+  const proofFor = (key: string, step: number) => proofs.find(p => p.activityKey === activityKey(week, key) && p.step === step) ?? null;
+  return { hackathon: { slug: v.h.slug, title: v.h.title }, seasonName: v.path.name || v.h.title, level, values, proofFor: Object.fromEntries(level.activities.filter(a => a.kind === 'steps').flatMap(a => flatSteps(a).map(f => [`${a.key}:${f.index}`, proofFor(a.key, f.index)]))) };
 }
 
 // ── Staff ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -211,7 +365,8 @@ export async function pathEditor(ctx: Ctx, hackathonId: string) {
     path: h.season ? readPath(h.season.configJson) : null,
     weeks: h.season ? (parseSeason(JSON.parse(h.season.configJson)).weeks) : 6,
     hasSeason: !!h.season, progress, learners,
-    templates: PATH_TEMPLATES.map(t => ({ code: t.code, name: t.name, description: t.description })),
+    templates: await listTemplates(ctx),
+    tasks: h.season ? seasonTasks(h.season.configJson) : [],
     invite: h.cohort ? {
       cohort: h.cohort.name, code: h.cohort.inviteCode,
       joinLink: h.cohort.inviteCode ? `${appUrl()}/register?code=${encodeURIComponent(h.cohort.inviteCode)}` : null,
@@ -221,7 +376,7 @@ export async function pathEditor(ctx: Ctx, hackathonId: string) {
 }
 
 /** AC-8, AC-10: save an edited path, or apply a template (refused once any learner has progress). */
-export async function savePath(ctx: Ctx, hackathonId: string, input: { path?: unknown; template?: string }, now = new Date()) {
+export async function savePath(ctx: Ctx, hackathonId: string, input: { path?: unknown; template?: string; import?: string }, now = new Date()) {
   if (!staff(ctx)) throw forbidden();
   const h = await prisma.hackathon.findFirst({ where: { id: hackathonId, tenantId: ctx.tenantId }, include: { season: true } });
   if (!h) throw notFound('Hackathon not found.');
@@ -229,8 +384,14 @@ export async function savePath(ctx: Ctx, hackathonId: string, input: { path?: un
   const before = h.season ? rawConfig(h.season.configJson) : null;
   let config: Record<string, unknown> = before ?? { startDate: nextSunday(now) };
   let path: unknown = input.path;
-  if (input.template !== undefined) {
-    const t = pathTemplate(input.template);
+  const replacing = input.template !== undefined || input.import !== undefined;
+  if (replacing) {
+    let t: { path: unknown; tasks: TemplateTask[] } | null;
+    if (input.import !== undefined) {
+      const f = parseTemplateFile(input.import, 6);
+      if (!f.file) throw badRequest('The template file needs a few fixes.', problemFields(f.problems));
+      t = f.file;
+    } else t = await resolveTemplate(ctx, input.template!);
     if (!t) throw badRequest('Unknown template.');
     if (h.season && await prisma.seasonActivityProgress.count({ where: { seasonId: h.season.id } })) throw conflict('Learners have already started this season, so a template cannot replace it. Edit the Levels instead.');
     path = t.path;
@@ -249,7 +410,7 @@ export async function savePath(ctx: Ctx, hackathonId: string, input: { path?: un
       update: { configJson },
       create: { tenantId: ctx.tenantId, hackathonId, configJson, templateVersion: String((config.templateVersion as string | undefined) ?? 'season-6w-v1') },
     });
-    await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: input.template !== undefined ? 'hackathon.season_path_applied' : 'hackathon.season_path_updated', resourceType: 'HackathonSeason', resourceId: saved.id, before: before ? { path: before.path ?? null } : null, after: { template: r.path!.template, levels: r.path!.levels.length } });
+    await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: input.import !== undefined ? 'hackathon.season_path_imported' : input.template !== undefined ? 'hackathon.season_path_applied' : 'hackathon.season_path_updated', resourceType: 'HackathonSeason', resourceId: saved.id, before: before ? { path: before.path ?? null } : null, after: { template: r.path!.template, levels: r.path!.levels.length } });
     return saved;
   });
   return { id: row.id, levels: r.path.levels.length, template: r.path.template };
@@ -259,4 +420,84 @@ export async function savePath(ctx: Ctx, hackathonId: string, input: { path?: un
 export async function hackathonIdBySlug(ctx: Ctx, slug: string) {
   const h = await prisma.hackathon.findFirst({ where: { slug, tenantId: ctx.tenantId }, select: { id: true } });
   return h?.id ?? null;
+}
+
+
+// ── Institution templates (spec §9) ───────────────────────────────────────────────────────────────────────────
+
+function seasonTasks(configJson: string): TemplateTask[] {
+  const raw = rawConfig(configJson).tasks;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap(x => { const r = templateTaskSchema.safeParse(x); return r.success ? [r.data] : []; });
+}
+
+/** AC-18: built-in templates first, then this institution's own, newest first. Never another institution's. */
+export async function listTemplates(ctx: Ctx) {
+  if (!staff(ctx)) throw forbidden();
+  const own = await prisma.seasonPathTemplate.findMany({ where: { tenantId: ctx.tenantId }, orderBy: { updatedAt: 'desc' }, select: { id: true, code: true, name: true, description: true } });
+  return [
+    ...PATH_TEMPLATES.map(t => ({ id: null as string | null, code: t.code, name: t.name, description: t.description, own: false })),
+    ...own.map(t => ({ id: t.id as string | null, code: t.code, name: t.name, description: t.description, own: true })),
+  ];
+}
+
+async function resolveTemplate(ctx: Ctx, code: string): Promise<{ path: unknown; tasks: TemplateTask[] } | null> {
+  const b = pathTemplate(code);
+  if (b) return { path: b.path, tasks: b.tasks };
+  const t = await prisma.seasonPathTemplate.findFirst({ where: { tenantId: ctx.tenantId, code } });
+  if (!t) return null;
+  let tasks: TemplateTask[] = [];
+  try { tasks = (JSON.parse(t.tasksJson) as unknown[]).flatMap(x => { const r = templateTaskSchema.safeParse(x); return r.success ? [r.data] : []; }); } catch { tasks = []; }
+  let path: unknown = null;
+  try { path = JSON.parse(t.pathJson); } catch { path = null; }
+  return { path, tasks };
+}
+
+const metaOrThrow = (input: unknown) => {
+  const m = templateMetaSchema.safeParse(input);
+  if (!m.success) throw badRequest('Give the template a name.', Object.fromEntries(m.error.issues.map(i => [i.path.join('.') || 'name', i.message])));
+  return m.data;
+};
+
+/** AC-17: save this season's path and weekly tasks as the institution's own template. */
+export async function saveAsTemplate(ctx: Ctx, hackathonId: string, input: unknown) {
+  if (!staff(ctx)) throw forbidden();
+  const meta = metaOrThrow(input);
+  const h = await prisma.hackathon.findFirst({ where: { id: hackathonId, tenantId: ctx.tenantId }, include: { season: true } });
+  if (!h) throw notFound('Hackathon not found.');
+  const path = h.season ? readPath(h.season.configJson) : null;
+  if (!path) throw badRequest('This season has no path yet. Apply a template or build the Levels first, then save it as a template.');
+  if (await prisma.seasonPathTemplate.count({ where: { tenantId: ctx.tenantId } }) >= 50) throw conflict('Your institution has 50 templates. Delete one before saving another.');
+  const code = customTemplateCode(meta.name, randomBytes(3).toString('hex'));
+  const t = await prisma.$transaction(async tx => {
+    const row = await tx.seasonPathTemplate.create({ data: { tenantId: ctx.tenantId, code, name: meta.name, description: meta.description, pathJson: JSON.stringify({ ...path, template: code }), tasksJson: JSON.stringify(seasonTasks(h.season!.configJson)), createdById: ctx.userId } });
+    await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'season_template.created', resourceType: 'SeasonPathTemplate', resourceId: row.id, after: { code, name: meta.name, from: hackathonId } });
+    return row;
+  });
+  return { id: t.id, code: t.code, name: t.name };
+}
+
+/** AC-18: rename or re-describe an institution template. */
+export async function updateTemplate(ctx: Ctx, id: string, input: unknown) {
+  if (!staff(ctx)) throw forbidden();
+  const meta = metaOrThrow(input);
+  const t = await prisma.seasonPathTemplate.findFirst({ where: { id, tenantId: ctx.tenantId } });
+  if (!t) throw notFound('Template not found.');
+  await prisma.$transaction(async tx => {
+    await tx.seasonPathTemplate.update({ where: { id }, data: { name: meta.name, description: meta.description } });
+    await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'season_template.updated', resourceType: 'SeasonPathTemplate', resourceId: id, before: { name: t.name }, after: { name: meta.name } });
+  });
+  return { ok: true as const };
+}
+
+/** AC-18: delete an institution template. Seasons already made from it keep their path. */
+export async function deleteTemplate(ctx: Ctx, id: string) {
+  if (!staff(ctx)) throw forbidden();
+  const t = await prisma.seasonPathTemplate.findFirst({ where: { id, tenantId: ctx.tenantId } });
+  if (!t) throw notFound('Template not found.');
+  await prisma.$transaction(async tx => {
+    await tx.seasonPathTemplate.delete({ where: { id } });
+    await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'season_template.deleted', resourceType: 'SeasonPathTemplate', resourceId: id, before: { code: t.code, name: t.name } });
+  });
+  return { ok: true as const };
 }

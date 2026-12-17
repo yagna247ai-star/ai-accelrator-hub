@@ -4,14 +4,17 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { api, ApiError } from '@/lib/client/api';
-import { cardsToText, checkPath, parseCards, type SeasonPath, type PathLevel, type PathActivity } from '@/lib/domain/seasonPathCore';
+import { cardsToText, checkPath, parseCards, toTemplateFile, templateFileName, type SeasonPath, type PathLevel, type PathActivity, type TemplateTask } from '@/lib/domain/seasonPathCore';
 
 type Editor = {
   path: SeasonPath | null; weeks: number; hasSeason: boolean; progress: number; learners: number;
-  templates: { code: string; name: string; description: string }[];
+  templates: { id: string | null; code: string; name: string; description: string; own: boolean }[];
+  tasks: TemplateTask[];
   invite: { cohort: string; code: string | null; joinLink: string | null; seasonLink: string } | null;
 };
-type ActDraft = Omit<PathActivity, 'stages' | 'youLeaveWith'> & { cardsText: string; leaveText: string };
+type ActDraft = Omit<PathActivity, 'stages' | 'youLeaveWith' | 'flow'> & { cardsText: string; leaveText: string; flowText: string };
+// Steps are edited as JSON (HACKATHON_SEASON_PROJECT_SPEC §7): the full path check lists any problem by Level, activity and step.
+const parseFlow = (t: string): { flow: unknown[]; error: string | null } => { if (!t.trim()) return { flow: [], error: null }; try { const v = JSON.parse(t); return Array.isArray(v) ? { flow: v, error: null } : { flow: [], error: 'Steps must be a JSON list of stages.' }; } catch (e) { return { flow: [], error: `Steps JSON: ${e instanceof Error ? e.message : 'cannot be read'}` }; } };
 type LevelDraft = Omit<PathLevel, 'activities' | 'words' | 'getReady' | 'agenda'> & { wordsText: string; readyText: string; agendaText: string; activities: ActDraft[] };
 
 const lines = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean);
@@ -22,14 +25,14 @@ const toDraft = (l: PathLevel): LevelDraft => ({
   wordsText: l.words.map(w => `${w.term}: ${w.meaning}`).join('\n'),
   readyText: l.getReady.map(g => (g.why ? `${g.item} | ${g.why}` : g.item)).join('\n'),
   agendaText: l.agenda.map(a => `${a.title} | ${a.minutes}`).join('\n'),
-  activities: l.activities.map(({ stages, youLeaveWith, ...a }) => ({ ...a, cardsText: cardsToText(stages), leaveText: youLeaveWith.join('\n') })),
+  activities: l.activities.map(({ stages, youLeaveWith, flow, ...a }) => ({ ...a, cardsText: cardsToText(stages), leaveText: youLeaveWith.join('\n'), flowText: flow.length ? JSON.stringify(flow, null, 2) : '' })),
 });
 const fromDraft = (d: LevelDraft) => ({
   week: d.week, title: d.title, subtitle: d.subtitle, classHours: Number(d.classHours) || 0,
   words: lines(d.wordsText).map(x => { const [term, meaning] = split(x, ':'); return { term, meaning }; }),
   getReady: lines(d.readyText).map(x => { const [item, why] = split(x, '|'); return why ? { item, why } : { item }; }),
   agenda: lines(d.agendaText).map(x => { const [title, m] = split(x, '|'); return { title, minutes: Number(m) || 0 }; }),
-  activities: d.activities.map(({ cardsText, leaveText, ...a }) => ({ ...a, youLeaveWith: lines(leaveText), stages: a.kind === 'cards' ? parseCards(cardsText).stages : [] })),
+  activities: d.activities.map(({ cardsText, leaveText, flowText, ...a }) => ({ ...a, youLeaveWith: lines(leaveText), stages: a.kind === 'cards' ? parseCards(cardsText).stages : [], flow: a.kind === 'steps' ? parseFlow(flowText).flow : [] })),
 });
 
 function Copy({ text }: { text: string }) {
@@ -44,11 +47,16 @@ export function SeasonPathEditor({ hackathonId, slug, e }: { hackathonId: string
   const [at, setAt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; err: boolean; list?: string[] } | null>(null);
+  const [tName, setTName] = useState('');
+  const [tDesc, setTDesc] = useState('');
+  const [paste, setPaste] = useState('');
+  const [showPaste, setShowPaste] = useState(false);
+  const [renaming, setRenaming] = useState<{ id: string; name: string; description: string } | null>(null);
 
   const built = useMemo(() => ({ template: e.path?.template ?? 'custom-path-v1', name, levels: levels.map(fromDraft) }), [levels, name, e.path?.template]);
   const problems = useMemo(() => {
     const out: string[] = [];
-    levels.forEach(l => l.activities.forEach((a, i) => { if (a.kind === 'cards') for (const p of parseCards(a.cardsText).problems) out.push(`Level ${l.week} · Activity ${i + 1} · cards line ${p.line}: ${p.message}`); }));
+    levels.forEach(l => l.activities.forEach((a, i) => { if (a.kind === 'steps') { const f = parseFlow(a.flowText); if (f.error) out.push(`Level ${l.week} · Activity ${i + 1}: ${f.error}`); } if (a.kind === 'cards') for (const p of parseCards(a.cardsText).problems) out.push(`Level ${l.week} · Activity ${i + 1} · cards line ${p.line}: ${p.message}`); }));
     if (!levels.length) return out;
     return [...out, ...checkPath(built, e.weeks).problems.map(p => `${p.where}: ${p.message}`)];
   }, [built, levels, e.weeks]);
@@ -56,7 +64,7 @@ export function SeasonPathEditor({ hackathonId, slug, e }: { hackathonId: string
   const lv = levels[at];
   const setLv = (patch: Partial<LevelDraft>) => setLevels(ls => ls.map((l, k) => (k === at ? { ...l, ...patch } : l)));
   const setAct = (i: number, patch: Partial<ActDraft>) => setLv({ activities: lv.activities.map((a, k) => (k === i ? { ...a, ...patch } : a)) });
-  const addAct = () => setLv({ activities: [...lv.activities, { key: `activity-${lv.activities.length + 1}`, title: 'New activity', kind: 'cards', minutes: 15, points: 20, purpose: '', whatYouDo: 'Read each card and tap the gold button.', youGet: '', leaveText: '', cardsText: '## Learn\n\n### First card\nReplace this text.' }] });
+  const addAct = () => setLv({ activities: [...lv.activities, { key: `activity-${lv.activities.length + 1}`, title: 'New activity', kind: 'cards', minutes: 15, points: 20, purpose: '', whatYouDo: 'Read each card and tap the gold button.', youGet: '', leaveText: '', flowText: '', whereYouAre: '', nextUp: '', cardsText: '## Learn\n\n### First card\nReplace this text.' }] });
   const moveAct = (i: number, d: -1 | 1) => { const a = [...lv.activities]; const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; setLv({ activities: a }); };
 
   async function send(body: unknown, done: string, reload = false) {
@@ -70,6 +78,25 @@ export function SeasonPathEditor({ hackathonId, slug, e }: { hackathonId: string
       setMsg({ text: a.message, err: true, list: a.details ? Object.values(a.details) : undefined });
     } finally { setBusy(false); }
   }
+
+  async function call(url: string, method: string, body: unknown, done: string) {
+    setBusy(true); setMsg(null);
+    try { await api(url, { method, body }); setMsg({ text: done, err: false }); window.location.reload(); }
+    catch (x) { const a = x as ApiError; setMsg({ text: a.message, err: true, list: a.details ? Object.values(a.details) : undefined }); }
+    finally { setBusy(false); }
+  }
+  function exportFile() {
+    if (!e.path) return;
+    const name = e.path.name || e.templates.find(t => t.code === e.path!.template)?.name || 'Season';
+    const blob = new Blob([JSON.stringify(toTemplateFile({ name, description: '', path: e.path, tasks: e.tasks }), null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = templateFileName(name); a.click(); URL.revokeObjectURL(a.href);
+  }
+  async function importText(text: string) {
+    if (e.path && !window.confirm('Replace the current path with the imported template?')) return;
+    await send({ import: text }, 'Template imported.', true);
+  }
+  const builtIn = e.templates.filter(t => !t.own);
+  const own = e.templates.filter(t => t.own);
 
   return (
     <div className="stack gap-16">
@@ -91,10 +118,43 @@ export function SeasonPathEditor({ hackathonId, slug, e }: { hackathonId: string
         <h2 className="h3" id="tplT">Season path template</h2>
         <p className="small">The path is what learners open each week: Levels, short activities with cards, a Get ready list, class info and the build task. {e.path ? <>Current: <b>{e.path.template}</b>, {e.path.levels.length} Levels.</> : 'No path yet: learners see the plain week list.'}</p>
         <div className="row gap-8 wrap" style={{ alignItems: 'center' }}>
-          <select className="input" value={tpl} onChange={x => setTpl(x.target.value)} aria-label="Template">{e.templates.map(t => <option key={t.code} value={t.code}>{t.name}</option>)}</select>
+          <select className="input" value={tpl} onChange={x => setTpl(x.target.value)} aria-label="Template">
+            <optgroup label="Built-in">{builtIn.map(t => <option key={t.code} value={t.code}>{t.name}</option>)}</optgroup>
+            {own.length > 0 && <optgroup label="Your institution">{own.map(t => <option key={t.code} value={t.code}>{t.name}</option>)}</optgroup>}
+          </select>
           <button type="button" className="btn btn-gold btn-sm" disabled={busy || e.progress > 0} onClick={() => { if (!e.path || window.confirm('Replace the current path with this template?')) void send({ template: tpl }, 'Template applied.', true); }}>{e.path ? 'Replace with template' : 'Apply template'}</button>
         </div>
         <span className="muted xs">{e.templates.find(t => t.code === tpl)?.description} Weeks with no build task get the template&apos;s task. {e.progress > 0 ? `Learners have started (${e.progress} activity records), so a template can no longer replace the path; edit the Levels below.` : ''}</span>
+        <div className="row gap-8 wrap" style={{ alignItems: 'center', borderTop: '1px solid var(--border)', paddingTop: 10 }}>
+          <button type="button" className="btn btn-outline btn-sm" disabled={!e.path} onClick={exportFile} title="Downloads the saved path and weekly tasks as a .json file">Export template (.json)</button>
+          <label className="btn btn-outline btn-sm" style={{ cursor: e.progress > 0 ? 'not-allowed' : 'pointer', opacity: e.progress > 0 ? 0.55 : 1 }}>Import template (.json)
+            <input type="file" accept=".json,application/json" hidden disabled={busy || e.progress > 0} onChange={async x => { const f = x.target.files?.[0]; x.target.value = ''; if (f) await importText(await f.text()); }} /></label>
+          <button type="button" className="link small" onClick={() => setShowPaste(v => !v)} disabled={e.progress > 0}>{showPaste ? 'Hide paste box' : 'or paste the file text'}</button>
+        </div>
+        {showPaste && <div className="stack gap-4"><textarea className="input" rows={5} style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }} value={paste} onChange={x => setPaste(x.target.value)} placeholder='{"format": "aihub-season-template", ...}' aria-label="Template file text" />
+          <button type="button" className="btn btn-outline btn-sm" style={{ justifySelf: 'start' }} disabled={busy || !paste.trim()} onClick={() => importText(paste)}>Import pasted template</button></div>}
+        <div className="stack gap-4" style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
+          <span className="small bold">Save as your own template</span>
+          <span className="muted xs">Saves this season&apos;s saved path and weekly tasks for your institution. It then appears under &quot;Your institution&quot; above for every admin. Save the path first if you changed it.</span>
+          <div className="row gap-8 wrap">
+            <input className="input" style={{ flex: 1, minWidth: 180 }} value={tName} onChange={x => setTName(x.target.value)} maxLength={80} placeholder="Template name, e.g. SLN Data Season v2" aria-label="Template name" />
+            <input className="input" style={{ flex: 2, minWidth: 220 }} value={tDesc} onChange={x => setTDesc(x.target.value)} maxLength={400} placeholder="Short description (optional)" aria-label="Template description" />
+            <button type="button" className="btn btn-primary btn-sm" disabled={busy || !e.path || !tName.trim()} onClick={() => call(`/api/v1/hackathons/${hackathonId}/season/templates`, 'POST', { name: tName, description: tDesc }, 'Saved as a template.')}>Save as template</button>
+          </div>
+        </div>
+        {own.length > 0 && <div className="stack gap-4" style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
+          <span className="small bold">Your institution&apos;s templates ({own.length})</span>
+          <ul className="checklist small">{own.map(t => <li key={t.id}>
+            {renaming?.id === t.id
+              ? <span className="row gap-4 wrap"><input className="input" value={renaming.name} onChange={x => setRenaming({ ...renaming, name: x.target.value })} maxLength={80} aria-label="New name" />
+                  <input className="input" value={renaming.description} onChange={x => setRenaming({ ...renaming, description: x.target.value })} maxLength={400} aria-label="New description" />
+                  <button type="button" className="btn btn-outline btn-sm" disabled={busy || !renaming.name.trim()} onClick={() => call(`/api/v1/season-templates/${t.id}`, 'PATCH', { name: renaming.name, description: renaming.description }, 'Template renamed.')}>Save</button>
+                  <button type="button" className="link small" onClick={() => setRenaming(null)}>Cancel</button></span>
+              : <><b>{t.name}</b>{t.description ? <span className="muted"> · {t.description}</span> : null}{' '}
+                  <button type="button" className="link small" onClick={() => setRenaming({ id: t.id!, name: t.name, description: t.description })}>Rename</button>{' · '}
+                  <button type="button" className="link small" disabled={busy} onClick={() => { if (window.confirm(`Delete the template "${t.name}"? Seasons already made from it keep their path.`)) void call(`/api/v1/season-templates/${t.id}`, 'DELETE', undefined, 'Template deleted.'); }}>Delete</button></>}
+          </li>)}</ul>
+        </div>}
       </section>
 
       {lv && (
@@ -120,9 +180,9 @@ export function SeasonPathEditor({ hackathonId, slug, e }: { hackathonId: string
               <div className="row gap-8 wrap">
                 <input className="input" style={{ flex: 2, minWidth: 200 }} value={a.title} onChange={x => setAct(i, { title: x.target.value })} aria-label="Activity title" maxLength={120} />
                 <input className="input" style={{ width: 150 }} value={a.key} onChange={x => setAct(i, { key: x.target.value.toLowerCase() })} aria-label="Activity key" title="Short id, lowercase letters, numbers and dashes" />
-                <select className="input" value={a.kind} onChange={x => setAct(i, { kind: x.target.value as 'cards' | 'task' })} aria-label="Kind"><option value="cards">Cards</option><option value="task">Build task (the week&apos;s task)</option></select>
+                <select className="input" value={a.kind} onChange={x => setAct(i, { kind: x.target.value as 'cards' | 'task' | 'steps' })} aria-label="Kind"><option value="cards">Cards</option><option value="steps">Steps (do it, with proof)</option><option value="task">Build task (the week&apos;s task)</option></select>
                 <label className="row gap-4 small">Min <input className="input" type="number" min={1} max={240} style={{ width: 70 }} value={a.minutes} onChange={x => setAct(i, { minutes: Number(x.target.value) })} /></label>
-                {a.kind === 'cards' && <label className="row gap-4 small">Points <input className="input" type="number" min={0} max={100} style={{ width: 70 }} value={a.points} onChange={x => setAct(i, { points: Number(x.target.value) })} /></label>}
+                {a.kind !== 'task' && <label className="row gap-4 small">Points <input className="input" type="number" min={0} max={100} style={{ width: 70 }} value={a.points} onChange={x => setAct(i, { points: Number(x.target.value) })} /></label>}
               </div>
               <input className="input" value={a.purpose} onChange={x => setAct(i, { purpose: x.target.value })} maxLength={800} placeholder="What this activity is for" aria-label="Purpose" />
               <div className="row gap-8 wrap">
@@ -130,7 +190,13 @@ export function SeasonPathEditor({ hackathonId, slug, e }: { hackathonId: string
                 <input className="input" style={{ flex: 1, minWidth: 200 }} value={a.whatYouDo} onChange={x => setAct(i, { whatYouDo: x.target.value })} maxLength={400} placeholder="What you do here" aria-label="What you do here" />
               </div>
               <label className="stack gap-4"><span className="small bold">You leave with <span className="muted">(one per line)</span></span><textarea className="input" rows={2} value={a.leaveText} onChange={x => setAct(i, { leaveText: x.target.value })} /></label>
-              {a.kind === 'cards'
+              {a.kind === 'steps' && <div className="row gap-8 wrap">
+                <input className="input" style={{ flex: 1, minWidth: 200 }} value={a.whereYouAre ?? ''} onChange={x => setAct(i, { whereYouAre: x.target.value })} maxLength={600} placeholder="Where you are (top of the page)" aria-label="Where you are" />
+                <input className="input" style={{ flex: 1, minWidth: 200 }} value={a.nextUp ?? ''} onChange={x => setAct(i, { nextUp: x.target.value })} maxLength={300} placeholder="Next up (bottom of the page)" aria-label="Next up" />
+              </div>}
+              {a.kind === 'steps'
+                ? <label className="stack gap-4"><span className="small bold">Steps <span className="muted">(JSON: stages of steps; kinds read, do, prompt, check, ask, generate, proof; use {'{{niche}}'} and other values)</span></span><textarea className="input" rows={14} style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }} value={a.flowText} onChange={x => setAct(i, { flowText: x.target.value })} /></label>
+                : a.kind === 'cards'
                 ? <label className="stack gap-4"><span className="small bold">Cards <span className="muted">(## Stage, ### Card title, text, optional &quot;What it is: …&quot;)</span></span><textarea className="input" rows={10} style={{ fontFamily: 'var(--font-mono)', fontSize: 13 }} value={a.cardsText} onChange={x => setAct(i, { cardsText: x.target.value })} /></label>
                 : <span className="muted xs">Links to this week&apos;s build task (set below under Weekly tasks). Its points come from the review, as usual.</span>}
               <div className="row gap-8"><button type="button" className="btn btn-outline btn-sm" onClick={() => moveAct(i, -1)} disabled={i === 0}>↑</button><button type="button" className="btn btn-outline btn-sm" onClick={() => moveAct(i, 1)} disabled={i === lv.activities.length - 1}>↓</button>

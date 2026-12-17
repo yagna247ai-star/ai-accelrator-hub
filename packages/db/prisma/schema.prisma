@@ -42,6 +42,9 @@ model Tenant {
   githubRepoHides  GithubRepoHide[]
   skillClaims      SkillClaim[]
   seasonProgress   SeasonActivityProgress[]
+  seasonTemplates  SeasonPathTemplate[]
+  seasonValues     SeasonLearnerValues[]
+  seasonProofs     SeasonStepProof[]
   hackathonChallenges HackathonChallenge[]
   posts           Post[]
   comments        Comment[]
@@ -102,6 +105,8 @@ model User {
   githubRepoHides   GithubRepoHide[]
   skillClaims       SkillClaim[]
   seasonProgress    SeasonActivityProgress[]
+  seasonValues      SeasonLearnerValues[]
+  seasonProofs      SeasonStepProof[]
   contributions     ProjectContributor[]
   enrollments       Enrollment[]
   progress          Progress[]
@@ -529,6 +534,8 @@ model HackathonSeason {
   tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   hackathon Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
   progress  SeasonActivityProgress[]
+  values    SeasonLearnerValues[]
+  proofs    SeasonStepProof[]
 
   @@index([tenantId, publishedAt])
   @@map("hackathon_seasons")
@@ -554,6 +561,69 @@ model SeasonActivityProgress {
   @@unique([seasonId, userId, activityKey])
   @@index([tenantId, userId])
   @@map("season_activity_progress")
+}
+
+/// docs/HACKATHON_SEASON_TEMPLATE_SPEC.md §9: an institution's own season path template (Save as template / Import).
+model SeasonPathTemplate {
+  id          String   @id @default(cuid())
+  tenantId    String
+  code        String // custom-<name>-<suffix>; never a built-in code
+  name        String
+  description String   @default("")
+  pathJson    String // a SeasonPath, checked by seasonPathCore.checkPath
+  tasksJson   String   @default("[]") // the weekly tasks it fills in
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, code])
+  @@index([tenantId, updatedAt])
+  @@map("season_path_templates")
+}
+
+/// docs/HACKATHON_SEASON_PROJECT_SPEC.md §4: a participant's project values (niche, client, dataset …) for one season.
+model SeasonLearnerValues {
+  id         String   @id @default(cuid())
+  tenantId   String
+  seasonId   String
+  userId     String
+  valuesJson String   @default("{}")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  season HackathonSeason @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  user   User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([seasonId, userId])
+  @@index([tenantId, userId])
+  @@map("season_learner_values")
+}
+
+/// docs/HACKATHON_SEASON_PROJECT_SPEC.md §4: every try at a proof step, with its score and fixes.
+model SeasonStepProof {
+  id           String   @id @default(cuid())
+  tenantId     String
+  seasonId     String
+  userId       String
+  activityKey  String
+  step         Int
+  content      String
+  score        Int?
+  passed       Boolean  @default(false)
+  feedbackJson String   @default("{}")
+  checkedBy    String // rules | ai
+  createdAt    DateTime @default(now())
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  season HackathonSeason @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  user   User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([seasonId, userId, activityKey, step])
+  @@index([tenantId, createdAt])
+  @@map("season_step_proofs")
 }
 
 /// Hackathon Builder (docs/HACKATHON_BUILDER_TEMPLATES_SPEC.md §2a, §6). One row per hackathon.

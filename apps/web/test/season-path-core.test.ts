@@ -1,7 +1,7 @@
 // Season path template, pure rules (docs/HACKATHON_SEASON_TEMPLATE_SPEC.md). No database.
 import { describe, it, expect } from 'vitest';
 import {
-  parseCards, cardsToText, checkPath, markRead, parseSeen, firstUnread, stageCounts, flatCards, activityKey, seasonXpKey, orderBatches, pickLevel, taskDone, shortDay,
+  parseCards, cardsToText, checkPath, toTemplateFile, parseTemplateFile, templateFileName, customTemplateCode, markRead, parseSeen, firstUnread, stageCounts, flatCards, activityKey, seasonXpKey, orderBatches, pickLevel, taskDone, shortDay,
 } from '@/lib/domain/seasonPathCore';
 import { PATH_TEMPLATES, pathTemplate } from '@/lib/domain/seasonPathTemplates';
 
@@ -70,7 +70,7 @@ describe('path checks', () => {
   });
   it('AC-8: duplicate keys, a Level outside the season and a cards activity without cards are refused', () => {
     const dupKey = { key: 'same', title: 'X', kind: 'cards', stages: [{ name: 'S', cards: [{ title: 'C', body: 'x' }] }] };
-    const r = checkPath({ template: 't', levels: [level(1, { activities: [dupKey, dupKey] }), level(5), { week: 4, title: 'L4', activities: [{ key: 'e', title: 'E', kind: 'cards' }] }] }, 4);
+    const r = checkPath({ template: 't', levels: [level(1, { activities: [dupKey, dupKey] }), level(5), { week: 4, title: 'L4', activities: [{ key: 'empty', title: 'E', kind: 'cards' }] }] }, 4);
     const text = r.problems.map(p => `${p.where}: ${p.message}`);
     expect(text).toContain('Level 1 · Activity 2: The key "same" is used twice in this Level.');
     expect(text).toContain('Level 5: This season has 4 weeks, so it has no Level 5.');
@@ -147,5 +147,34 @@ describe('levels and batches', () => {
   it('AC-12: batches are newest first with the current one marked', () => {
     const b = orderBatches([{ id: 'a', startsAt: new Date('2027-01-03') }, { id: 'b', startsAt: new Date('2027-03-07') }], 'a');
     expect(b.map(x => [x.id, x.current])).toEqual([['b', false], ['a', true]]);
+  });
+});
+
+describe('template files', () => {
+  const path = checkPath({ template: 't', levels: [level(1)] }, 6).path!;
+  it('AC-15: export writes the format, version, name, path and tasks', () => {
+    const f = toTemplateFile({ name: 'My Season', description: 'd', path, tasks: [{ week: 1, title: 'T', brief: '', levelCode: 'L1', activityIdx: 5 }] });
+    expect(f).toMatchObject({ format: 'aihub-season-template', version: 1, name: 'My Season' });
+    expect(templateFileName('My Season v2!')).toBe('my-season-v2.season-template.json');
+  });
+  it('AC-16: an exported file imports back unchanged', () => {
+    const f = toTemplateFile({ name: 'My Season', description: '', path, tasks: [] });
+    const r = parseTemplateFile(JSON.stringify(f));
+    expect(r.problems).toEqual([]);
+    expect(r.file?.path).toEqual(path);
+  });
+  it('AC-16: not JSON, another format and a broken path are each reported, and nothing is returned', () => {
+    expect(parseTemplateFile('nope').problems[0].message).toMatch(/not valid JSON/);
+    expect(parseTemplateFile('{"format":"x"}').problems[0].message).toMatch(/expected format/);
+    const bad = parseTemplateFile(JSON.stringify({ format: 'aihub-season-template', version: 1, name: '', path: { template: 't', levels: [level(1, { title: '' })] }, tasks: [{ week: 9, title: 'x', levelCode: 'L' }] }));
+    expect(bad.file).toBeNull();
+    const text = bad.problems.map(p => `${p.where}: ${p.message}`);
+    expect(text.some(t => t.startsWith('Template · name'))).toBe(true);
+    expect(text.some(t => t.startsWith('Weekly task 1'))).toBe(true);
+    expect(text).toContain('Level 1 · title: This cannot be empty.');
+  });
+  it('AC-17: institution template codes never look like built-in ones', () => {
+    expect(customTemplateCode('SLN Data Season', 'a1b2c3')).toBe('custom-sln-data-season-a1b2c3');
+    expect(customTemplateCode('!!!', 'a1b2c3')).toBe('custom-template-a1b2c3');
   });
 });

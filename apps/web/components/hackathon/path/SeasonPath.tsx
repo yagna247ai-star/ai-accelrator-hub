@@ -53,7 +53,7 @@ export function SeasonPath({ p, week }: { p: Path; week: number }) {
       <nav className="sp-tabs sp-noprint" aria-label={t('Levels')}>
         {p.levels.map(l => (
           <Link key={l.week} className="sp-tab" href={l.href} scroll={false} aria-current={l.week === level.week ? 'page' : undefined} data-state={l.state}>
-            <b>{t('Level')} {l.week}{l.state === 'locked' ? ' 🔒' : l.done === l.activities.length ? ' ✓' : ''}</b>
+            <b>{l.week === 0 ? t('Week 0') : `${t('Level')} ${l.week}`}{l.state === 'locked' ? ' 🔒' : l.done === l.activities.length ? ' ✓' : ''}</b>
             <span>{l.date}</span>
           </Link>
         ))}
@@ -69,7 +69,7 @@ export function SeasonPath({ p, week }: { p: Path; week: number }) {
       <section className="sp-hero" aria-labelledby="sp-level">
         <div className="sp-num" aria-hidden>{level.week}</div>
         <div>
-          <p className="xs" style={{ margin: 0, letterSpacing: '.08em', textTransform: 'uppercase' }}><Tv v={p.name} /> · {t('Level')} {level.week}</p>
+          <p className="xs" style={{ margin: 0, letterSpacing: '.08em', textTransform: 'uppercase' }}><Tv v={p.name} /> · {level.week === 0 ? t('Week 0') : `${t('Level')} ${level.week}`}</p>
           <h2 id="sp-level" className="h2"><Tv v={level.title} /></h2>
           {level.subtitle && <p><Tv v={level.subtitle} /></p>}
           <div className="sp-meta">
@@ -135,7 +135,7 @@ export function SeasonPath({ p, week }: { p: Path; week: number }) {
 
       <div className="sp-nav sp-noprint">
         <span className="small muted">{t('Demo Day')}: {p.demoDay.label}</span>
-        {next && <Link className="btn btn-primary" href={next.href} scroll={false}>{t('Level')} {next.week} →</Link>}
+        {next && <Link className="btn btn-primary" href={next.href} scroll={false}>{next.week === 0 ? t('Week 0') : `${t('Level')} ${next.week}`} →</Link>}
       </div>
     </div>
   );

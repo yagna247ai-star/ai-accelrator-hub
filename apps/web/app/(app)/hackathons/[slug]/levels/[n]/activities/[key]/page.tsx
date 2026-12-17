@@ -3,6 +3,7 @@ import { requireCtx } from '@/lib/server/context';
 import { guarded } from '@/lib/server/page';
 import { activityView, hackathonIdBySlug } from '@/lib/domain/seasonPath';
 import { ActivityCards } from '@/components/hackathon/path/ActivityCards';
+import { ActivitySteps } from '@/components/hackathon/path/ActivitySteps';
 
 export const metadata = { title: 'Season activity' };
 export const dynamic = 'force-dynamic';
@@ -15,6 +16,6 @@ async function ActivityPage({ params }: { params: Promise<{ slug: string; n: str
   if (!id) notFound();
   let v;
   try { v = await activityView(ctx, id, Number(n), key); } catch { notFound(); }
-  return <ActivityCards v={v} />;
+  return v.activity.kind === 'steps' && v.steps ? <ActivitySteps v={v} /> : <ActivityCards v={v} />;
 }
 export default guarded(ActivityPage);

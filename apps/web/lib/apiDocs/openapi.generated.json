@@ -132,6 +132,9 @@
    "name": "reviews"
   },
   {
+   "name": "season-templates"
+  },
+  {
    "name": "settings"
   },
   {
@@ -6006,12 +6009,18 @@
     ],
     "operationId": "get_v1_hackathons_id",
     "summary": "GET hackathons/{id}",
-    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/hackathons/[id]/route.ts`",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/hackathons/[id]/route.ts`",
     "security": [
      {
       "session": []
      }
     ],
+    "x-permission": "cohort:manage",
+    "x-rate-limit": {
+     "name": "hackathon-cohort",
+     "max": 20,
+     "windowMs": 60000
+    },
     "parameters": [
      {
       "name": "id",
@@ -6034,6 +6043,460 @@
      },
      "403": {
       "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "patch_v1_hackathons_id",
+    "summary": "PATCH hackathons/{id}",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/hackathons/[id]/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "cohort:manage",
+    "x-rate-limit": {
+     "name": "hackathon-cohort",
+     "max": 20,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "cohortId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+         }
+        },
+        "required": [
+         "cohortId"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/hackathons/{id}/season/cards": {
+   "post": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "post_v1_hackathons_id_season_cards",
+    "summary": "POST hackathons/{id}/season/cards",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/hackathons/[id]/season/cards/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "season-cards",
+     "max": 120,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+         },
+         "key": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{2,40}$"
+         },
+         "card": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200
+         },
+         "checked": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+         }
+        },
+        "required": [
+         "level",
+         "key",
+         "card"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/hackathons/{id}/season/generate": {
+   "post": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "post_v1_hackathons_id_season_generate",
+    "summary": "POST hackathons/{id}/season/generate",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/hackathons/[id]/season/generate/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "season-generate",
+     "max": 10,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+         },
+         "key": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{2,40}$"
+         },
+         "step": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200
+         }
+        },
+        "required": [
+         "level",
+         "key",
+         "step"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/hackathons/{id}/season/path": {
+   "get": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "get_v1_hackathons_id_season_path",
+    "summary": "GET hackathons/{id}/season/path",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/hackathons/[id]/season/path/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "cohort:manage",
+    "x-rate-limit": {
+     "name": "season-path",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "put_v1_hackathons_id_season_path",
+    "summary": "PUT hackathons/{id}/season/path",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/hackathons/[id]/season/path/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "cohort:manage",
+    "x-rate-limit": {
+     "name": "season-path",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "type": "object",
+          "properties": {
+           "template": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+           }
+          },
+          "required": [
+           "template"
+          ]
+         },
+         {
+          "type": "object",
+          "properties": {
+           "import": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500000
+           }
+          },
+          "required": [
+           "import"
+          ]
+         },
+         {
+          "type": "object",
+          "properties": {
+           "path": {}
+          },
+          "required": [
+           "path"
+          ]
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/hackathons/{id}/season/proof": {
+   "post": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "post_v1_hackathons_id_season_proof",
+    "summary": "POST hackathons/{id}/season/proof",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/hackathons/[id]/season/proof/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "season-proof",
+     "max": 20,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+         },
+         "key": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{2,40}$"
+         },
+         "step": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200
+         },
+         "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+         }
+        },
+        "required": [
+         "level",
+         "key",
+         "step",
+         "content"
+        ]
+       }
+      }
      }
     }
    }
@@ -6082,6 +6545,78 @@
      },
      "429": {
       "description": "Too many requests."
+     }
+    }
+   }
+  },
+  "/api/v1/hackathons/{id}/season/reset": {
+   "post": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "post_v1_hackathons_id_season_reset",
+    "summary": "POST hackathons/{id}/season/reset",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/hackathons/[id]/season/reset/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "season-reset",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+         },
+         "key": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{2,40}$"
+         }
+        },
+        "required": [
+         "level",
+         "key"
+        ]
+       }
+      }
      }
     }
    }
@@ -6185,6 +6720,169 @@
        "schema": {
         "type": "object",
         "description": "JSON body (see the route source)."
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/hackathons/{id}/season/templates": {
+   "post": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "post_v1_hackathons_id_season_templates",
+    "summary": "POST hackathons/{id}/season/templates",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/hackathons/[id]/season/templates/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "cohort:manage",
+    "x-rate-limit": {
+     "name": "season-template-save",
+     "max": 20,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+         },
+         "description": {
+          "default": "",
+          "type": "string",
+          "maxLength": 400
+         }
+        },
+        "required": [
+         "name"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/hackathons/{id}/season/values": {
+   "post": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "post_v1_hackathons_id_season_values",
+    "summary": "POST hackathons/{id}/season/values",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/hackathons/[id]/season/values/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "season-values",
+     "max": 60,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+         },
+         "key": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{2,40}$"
+         },
+         "step": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200
+         },
+         "values": {
+          "type": "object",
+          "propertyNames": {
+           "type": "string",
+           "maxLength": 30
+          },
+          "additionalProperties": {
+           "type": "string",
+           "maxLength": 600
+          }
+         }
+        },
+        "required": [
+         "level",
+         "key",
+         "step",
+         "values"
+        ]
        }
       }
      }
@@ -10503,6 +11201,156 @@
      }
     ],
     "x-permission": "review:read",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     }
+    }
+   }
+  },
+  "/api/v1/season-templates/{id}": {
+   "patch": {
+    "tags": [
+     "season-templates"
+    ],
+    "operationId": "patch_v1_season_templates_id",
+    "summary": "PATCH season-templates/{id}",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/season-templates/[id]/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "cohort:manage",
+    "x-rate-limit": {
+     "name": "season-template-edit",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+         },
+         "description": {
+          "default": "",
+          "type": "string",
+          "maxLength": 400
+         }
+        },
+        "required": [
+         "name"
+        ]
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "season-templates"
+    ],
+    "operationId": "delete_v1_season_templates_id",
+    "summary": "DELETE season-templates/{id}",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/season-templates/[id]/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "cohort:manage",
+    "x-rate-limit": {
+     "name": "season-template-edit",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   }
+  },
+  "/api/v1/season-templates": {
+   "get": {
+    "tags": [
+     "season-templates"
+    ],
+    "operationId": "get_v1_season_templates",
+    "summary": "GET season-templates",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/season-templates/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "cohort:manage",
     "parameters": [],
     "responses": {
      "200": {
