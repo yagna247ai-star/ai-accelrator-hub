@@ -10,6 +10,7 @@ import { notEnrolled } from './enrolmentErrors';
 import { awardXp } from './xp';
 import { touchStreak } from './streak';
 import { evaluateBadges } from './badges';
+import { awardTierBadge } from './capabilityPlacement';
 import { resolveConfig } from './personalise';
 import { personaOf } from './profile';
 import { createHash } from 'crypto';
@@ -320,7 +321,8 @@ export async function advanceIfComplete(tenantId: string, progressId: string): P
   const total = p.level.xpReward + days.reduce((n, x) => n + x.points, 0);
   const message = moveOnMessage(p.xpEarned, total, next?.title ?? null);
   const opened = await prisma.$transaction(async tx => {
-    if (!p.completedAt) await tx.progress.update({ where: { id: p.id }, data: { completedAt: new Date() } });
+    // docs/CAPABILITY_PLACEMENT_SPEC.md AC-12: the advanced tier's gold badge, once, at the level's first completion.
+    if (!p.completedAt) { await tx.progress.update({ where: { id: p.id }, data: { completedAt: new Date() } }); await awardTierBadge(tx, tenantId, p.userId, p.levelId); }
     if (!next) return false;
     const cur = await tx.progress.findUnique({ where: { enrollmentId_levelId: { enrollmentId: p.enrollmentId, levelId: next.id } }, select: { state: true } });
     if (cur && cur.state !== 'locked') return false;

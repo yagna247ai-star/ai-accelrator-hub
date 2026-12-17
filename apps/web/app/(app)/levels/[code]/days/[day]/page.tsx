@@ -27,6 +27,9 @@ import { coachStatus } from '@/lib/ai/coach';
 import { SideToggle } from '@/components/learn/SideToggle';
 import { dayFeed } from '@/lib/domain/feed';
 import { reposForDay } from '@/lib/domain/dayResources';
+import { tierForDay } from '@/lib/domain/capabilityPlacement';
+import { hardenLesson, hardenStep } from '@/lib/domain/capabilityPlacementCore';
+import { TierBanner } from '@/components/capability/TierBanner';
 
 async function DayPage({ params, searchParams }: { params: Promise<{ code: string; day: string }>; searchParams: Promise<{ orig?: string }> }) {
   const { code, day } = await params; const { orig } = await searchParams;
@@ -47,15 +50,19 @@ async function DayPage({ params, searchParams }: { params: Promise<{ code: strin
     prisma.content.findFirst({ where: { kind: 'md', position: dayNo - 1, level: { journeyId: enrollment.journeyId, tenantId: ctx.tenantId } }, select: { position: true, level: { select: { code: true } } } }),
     prisma.content.findFirst({ where: { kind: 'md', position: dayNo + 1, level: { journeyId: enrollment.journeyId, tenantId: ctx.tenantId } }, select: { position: true, level: { select: { code: true } } } }),
   ]);
-  const body = (JSON.parse(content.payload || '{}').body as string) || '';
+  // docs/CAPABILITY_PLACEMENT_SPEC.md §3.5, §3.6: the learner's tier for this level, decided at the first visit; the advanced
+  // tier is the same content with fewer hints, in English until a translation of the hardened text exists.
+  const tier = await tierForDay(ctx, level.id);
+  const rawBody = (JSON.parse(content.payload || '{}').body as string) || '';
+  const body = tier.rules ? hardenLesson(rawBody, tier.rules) : rawBody;
   // The learner's language when a translation is cached ("Read in …" makes one); ?orig=1 shows the English page.
-  const translated = orig ? null : await cachedLesson(content.id, body, locale);
+  const translated = orig || tier.rules ? null : await cachedLesson(content.id, body, locale);
   // Steps to tick: the translated ones when the translation kept the same list, else the English ones.
   const englishSteps = dayStepsFrom(body); const translatedSteps = translated ? dayStepsFrom(translated) : [];
   const steps = translatedSteps.length === englishSteps.length ? translatedSteps : englishSteps;
   const mine = await prisma.dayProgress.findUnique({ where: { enrollmentId_levelId_day: { enrollmentId: enrollment.id, levelId: level.id, day: dayNo } }, select: { state: true, xpEarned: true, steps: true } });
   // Guided days: the task as step cards (concept, do, check, points) instead of a ticklist and one screenshot.
-  const guided = guidedStepsOf(content.payload)?.map(learnerStep) ?? null;
+  const guided = guidedStepsOf(content.payload)?.map(s => learnerStep(tier.rules ? hardenStep(s, tier.rules) : s)) ?? null;
   // docs/DAY_TIME_ESTIMATE_SPEC.md: the header's time is the lesson's reading time plus this day's steps, not a flat 4 h 30 min.
   const blocks = parseMarkdown(withDayTime(translated ?? body, guided ? dayMinutes(body, guided.map(g => g.minutes)) : null));
   const materials = await learnerMaterials(ctx, content.id); // docs/DAY_MATERIALS_SPEC.md
@@ -84,7 +91,8 @@ async function DayPage({ params, searchParams }: { params: Promise<{ code: strin
     <div className="day-layout" data-side="on">
     <div className="day-main">
     <SideToggle />
-    {translated ? <p className="muted small" style={{ maxWidth: 820, marginBottom: 10 }}>{t('Machine translation. Code, SQL and Excel formulas stay in English.')} <Link className="link" href={`/levels/${code}/days/${dayNo}?orig=1`}>{t('Show the English original')}</Link></p> : <TranslateLesson code={code} day={dayNo} />}
+    {tier.tier === 'advanced' && tier.name && <TierBanner levelCode={code} name={tier.name} />}
+    {translated ? <p className="muted small" style={{ maxWidth: 820, marginBottom: 10 }}>{t('Machine translation. Code, SQL and Excel formulas stay in English.')} <Link className="link" href={`/levels/${code}/days/${dayNo}?orig=1`}>{t('Show the English original')}</Link></p> : tier.rules ? null : <TranslateLesson code={code} day={dayNo} />}
     {guided && (() => {
       // Steps first: say how many there are and jump to the open one, so nobody misses them under a long lesson.
       const doneN = stepStates.filter(Boolean).length; const pts = guided.reduce((n, x) => n + STEP_POINTS[x.check.kind], 0);

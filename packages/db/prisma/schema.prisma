@@ -45,6 +45,9 @@ model Tenant {
   seasonTemplates  SeasonPathTemplate[]
   seasonValues     SeasonLearnerValues[]
   seasonProofs     SeasonStepProof[]
+  skillRatings     SkillRating[]
+  levelTiers       LevelTier[]
+  tierAssignments  TierAssignment[]
   hackathonChallenges HackathonChallenge[]
   posts           Post[]
   comments        Comment[]
@@ -107,6 +110,8 @@ model User {
   seasonProgress    SeasonActivityProgress[]
   seasonValues      SeasonLearnerValues[]
   seasonProofs      SeasonStepProof[]
+  skillRatings      SkillRating[]
+  tierAssignments   TierAssignment[]
   contributions     ProjectContributor[]
   enrollments       Enrollment[]
   progress          Progress[]
@@ -777,6 +782,8 @@ model Level {
   progress      Progress[]
   prerequisites LevelPrerequisite[] @relation("level")
   requiredFor   LevelPrerequisite[] @relation("prerequisite")
+  tiers         LevelTier[]
+  tierAssignments TierAssignment[]
 
   @@unique([journeyId, idx])
   @@unique([tenantId, code])
@@ -2117,4 +2124,65 @@ model SkillClaim {
   @@unique([tenantId, userId, skill, levelCode, source])
   @@index([tenantId, userId])
   @@map("skill_claims")
+}
+
+/// Self-ratings and placement scores per skill (docs/CAPABILITY_PLACEMENT_SPEC.md §3.1, §3.2). Scores only, never documents.
+model SkillRating {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String
+  skill     String // one of the nine skills (capabilityCore.ts SKILLS)
+  source    String // self | placement
+  score     Int // 0..100
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, skill, source])
+  @@index([tenantId, userId])
+  @@map("skill_ratings")
+}
+
+/// The advanced tier template of a level (docs/CAPABILITY_PLACEMENT_SPEC.md §3.4). A missing row means the default.
+model LevelTier {
+  id          String   @id @default(cuid())
+  tenantId    String
+  levelId     String
+  name        String
+  skill       String
+  threshold   Int      @default(70)
+  rules       String // JSON { plans, code, fixes, samples }
+  active      Boolean  @default(true)
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  level  Level  @relation(fields: [levelId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, levelId])
+  @@map("level_tiers")
+}
+
+/// A learner's tier on a level, fixed at first visit (docs/CAPABILITY_PLACEMENT_SPEC.md §3.5).
+model TierAssignment {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String
+  levelId   String
+  tier      String // standard | advanced
+  mode      String // auto | staff | learner
+  setById   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  level  Level  @relation(fields: [levelId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, levelId])
+  @@index([tenantId, levelId])
+  @@map("tier_assignments")
 }

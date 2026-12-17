@@ -4316,6 +4316,218 @@
     }
    }
   },
+  "/api/v1/capability/me": {
+   "get": {
+    "tags": [
+     "capability"
+    ],
+    "operationId": "get_v1_capability_me",
+    "summary": "GET capability/me",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/capability/me/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     }
+    }
+   }
+  },
+  "/api/v1/capability/override": {
+   "put": {
+    "tags": [
+     "capability"
+    ],
+    "operationId": "put_v1_capability_override",
+    "summary": "PUT capability/override",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/capability/override/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "capability-override",
+     "max": 60,
+     "windowMs": 60000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+         },
+         "levelCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+         },
+         "tier": {
+          "anyOf": [
+           {
+            "type": "string",
+            "enum": [
+             "standard",
+             "advanced"
+            ]
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        "required": [
+         "userId",
+         "levelCode",
+         "tier"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/capability/placement": {
+   "get": {
+    "tags": [
+     "capability"
+    ],
+    "operationId": "get_v1_capability_placement",
+    "summary": "GET capability/placement",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/capability/placement/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "capability-placement",
+     "max": 20,
+     "windowMs": 60000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "capability"
+    ],
+    "operationId": "post_v1_capability_placement",
+    "summary": "POST capability/placement",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/capability/placement/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "capability-placement",
+     "max": 20,
+     "windowMs": 60000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "skill": {
+          "type": "string",
+          "maxLength": 40
+         },
+         "answers": {
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 9
+          }
+         }
+        },
+        "required": [
+         "skill",
+         "answers"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/capability/resume": {
    "post": {
     "tags": [
@@ -4365,6 +4577,273 @@
         },
         "required": [
          "text"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/capability/self": {
+   "post": {
+    "tags": [
+     "capability"
+    ],
+    "operationId": "post_v1_capability_self",
+    "summary": "POST capability/self",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/capability/self/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "capability-self",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "ratings": {
+          "type": "object",
+          "propertyNames": {
+           "type": "string",
+           "maxLength": 40
+          },
+          "additionalProperties": {
+           "anyOf": [
+            {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 3
+            },
+            {
+             "type": "null"
+            }
+           ]
+          }
+         }
+        },
+        "required": [
+         "ratings"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/capability/staff": {
+   "get": {
+    "tags": [
+     "capability"
+    ],
+    "operationId": "get_v1_capability_staff",
+    "summary": "GET capability/staff",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/capability/staff/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     }
+    }
+   }
+  },
+  "/api/v1/capability/templates": {
+   "put": {
+    "tags": [
+     "capability"
+    ],
+    "operationId": "put_v1_capability_templates",
+    "summary": "PUT capability/templates",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/capability/templates/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "capability-templates",
+     "max": 60,
+     "windowMs": 60000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "levelCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+         },
+         "name": {
+          "type": "string",
+          "maxLength": 80
+         },
+         "skill": {
+          "type": "string",
+          "maxLength": 40
+         },
+         "threshold": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+         },
+         "rules": {
+          "type": "object",
+          "properties": {
+           "plans": {
+            "type": "boolean"
+           },
+           "code": {
+            "type": "boolean"
+           },
+           "fixes": {
+            "type": "boolean"
+           },
+           "samples": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "plans",
+           "code",
+           "fixes",
+           "samples"
+          ]
+         },
+         "active": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "levelCode",
+         "name",
+         "skill",
+         "threshold",
+         "rules",
+         "active"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/capability/tier": {
+   "post": {
+    "tags": [
+     "capability"
+    ],
+    "operationId": "post_v1_capability_tier",
+    "summary": "POST capability/tier",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/capability/tier/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "capability-tier",
+     "max": 20,
+     "windowMs": 60000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "levelCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+         },
+         "tier": {
+          "type": "string",
+          "maxLength": 20
+         }
+        },
+        "required": [
+         "levelCode",
+         "tier"
         ]
        }
       }

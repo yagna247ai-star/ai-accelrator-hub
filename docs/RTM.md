@@ -88,6 +88,7 @@
 | REQ-DEL-01 |37| Deliverables: working hub, portals, schema, migrations, API docs, env template, security, deploy, backup, L1 curriculum, 15-level blueprint, GitHub library, AI arch, runbook | Deliverable | Production |—|—|✅ Scaffold + docs |
 | REQ-DEL-02 |37| Also: implemented/awaiting creds/awaiting legal/known limits/risks/perf/prod checklist | Deliverable | Production |—|—|✅ KNOWN/PENDING |
 | REQ-CAP-01 |—| Skills from a resume matched to journey levels: claims stored, resume text discarded, learner can delete | Learning | docs/CAPABILITY_CLAIMS_SPEC.md AC-1..AC-12 (pure + DB tests) | P1 | 1 | 🟡 Built on feature branch; migration 0037 not yet deployed |
+| REQ-CAP-02 |—| Capability placement and harder tiers: self-rating, 4-question placement check per skill (once a day), skill score 70/20/10, advanced tier per Data Analytics module (auto at first visit, staff override, learner step-down), hardened lesson and steps, gold badge with no XP (docs/CAPABILITY_PLACEMENT_SPEC.md AC-1..AC-17) | Learning | test/capability-placement-core.test.ts, test/capability-placement.test.ts | P1 | 2–4 | Done; migration 0041 |
 
 **Graph vs Relational split (hybrid Neo4j decision):**
 - Neo4j: Level DAG (REQUIRES), User-Journey-Team relationships, social, leaderboards, recommendations

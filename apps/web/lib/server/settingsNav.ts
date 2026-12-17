@@ -24,6 +24,7 @@ export function settingsCards(ctx: Ctx): SettingsCard[] {
   if (hasPerm(ctx, 'content:manage')) out.push(c('/admin/journeys', 'Journeys', 'journeys', 'Program', 'Build journeys and levels. Super Admin picks the default journey.', true));
   if (hasPerm(ctx, 'cohort:manage')) out.push(c('/admin/hackathons', 'Hackathons', 'hackathons', 'Program', 'Create and run hackathons.', true));
   if (hasPerm(ctx, 'cohort:manage')) out.push(c('/admin/seasons', 'Seasons', 'hackathons', 'Program', 'Build and publish six-week hackathon seasons.', true));
+  if (hasPerm(ctx, 'cohort:read')) out.push(c('/admin/capability', 'Skills and tiers', 'learn', 'Program', 'Learners’ skill scores, the advanced version of each module, and who is on it.', true));
   if (hasPerm(ctx, 'audit:read')) out.push(c('/admin/audit', 'Audit log', 'audit', 'Program', 'See who changed what, and when.', true));
   return out;
 }
