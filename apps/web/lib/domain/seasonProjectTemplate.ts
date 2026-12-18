@@ -3,11 +3,11 @@
  * and client; Levels 1–6 build one running project for that client, the Client Insight Kit, one block per Level.
  * Every activity is written as a session post: Where you are → stages of steps you do → Action items → Next up.
  * {{key}} is filled with the participant's own values (set in Week 0).
- * Design phase (§2.6): every Level has a "Design it first" activity (seasonProjectDesign.ts) before its build.
+ * Thinking stages (§2.6, seasonProjectDesign.ts): each build activity starts by thinking the block through and ends by explaining it.
  */
 import type { SeasonPathInput } from './seasonPathCore';
 import type { TemplateTask } from './seasonPathTemplates';
-import { DESIGN_W0, DESIGN_W1, DESIGN_W2, DESIGN_W3, DESIGN_W4, DESIGN_W5, DESIGN_W6 } from './seasonProjectDesign';
+import { THINK_W0, THINK_W1, THINK_W2, THINK_W3, THINK_W4, THINK_W5, THINK_W6 } from './seasonProjectDesign';
 
 type Step = Record<string, unknown> & { kind: string; title: string };
 const read = (title: string, body: string, extra: Partial<Step> = {}): Step => ({ kind: 'read', title, body, ...extra });
@@ -108,7 +108,7 @@ const LEVELS = [
         ],
       },
       {
-        key: 'talk-to-ai', title: 'Talk to AI like a data analyst', kind: 'steps', minutes: 20, points: 20,
+        key: 'talk-to-ai', title: 'Talk to AI like a data analyst', kind: 'steps', minutes: 35, points: 20,
         purpose: 'See the difference a clear prompt makes, and write the context card you will reuse all season.',
         whereYouAre: 'Your tools are ready. Most of your project is built with AI as a helper, so learn to brief it well.',
         youLeaveWith: ['Your context card, ready to paste into any AI'],
@@ -122,9 +122,9 @@ const LEVELS = [
             read('Your context card', 'Paste this at the start of any AI chat about your project:\n\nI am building a data project for {{client}} in {{city}}. Their problem: {{problem}}. Their main number: {{kpi}}. Their data: {{dataset}}. I use Google Sheets, SQL, Python in Colab and Looker Studio. Explain simply and give me steps I can follow.', { takeaway: 'Save it in your notes. You will paste it many times this season.' }),
             proof('Show your best AI answer', 'Paste the 5 questions the AI gave you from the strong prompt, with your own one-line note on which one matters most and why.', ['Five questions about {{client}}\'s data', 'Your own note on which matters most, and why'], { kind: 'text', minChars: 150 }),
           ] },
+          ...THINK_W0.after,
         ],
       },
-      DESIGN_W0,
     ],
   },
   // ── Level 1 ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -141,14 +141,14 @@ const LEVELS = [
     classHours: 2,
     agenda: [{ title: 'Make the data', minutes: 30 }, { title: 'SQL you need, live', minutes: 60 }, { title: 'Break it, fix it', minutes: 20 }, { title: 'Questions', minutes: 10 }],
     activities: [
-      DESIGN_W1,
       {
-        key: 'first-answers', title: 'First answers for your client', kind: 'steps', minutes: 60, points: 40,
+        key: 'first-answers', title: 'First answers for your client', kind: 'steps', minutes: 105, points: 40,
         purpose: 'Get three answers your client would actually want, from data that looks like theirs.',
         whereYouAre: 'You have a niche, a client and tools. Now give the project its first real block: data and answers.',
         youLeaveWith: ['A 300-row dataset shaped like your client\'s', 'Three SQL answers with the queries'],
         nextUp: 'Level 2: the data is messy. You will clean it with Python.',
         flow: [
+          ...THINK_W1.before,
           { name: 'Make the data', steps: [
             prompt('Ask AI for realistic data', 'Real clients rarely hand over data in week one, so start with data shaped exactly like theirs. You will swap in real data when you get it.', 'You are helping me build a data project for {{client}} in {{city}}.\nTheir data: {{dataset}}. Their main number: {{kpi}}.\nWrite Python for Google Colab that creates a realistic CSV with 300 rows for the last 90 days, with 6 to 8 columns that fit this business (include a date column and a column for {{kpi}}). Add a few realistic problems: 5 blank cells, 3 duplicate rows, one column with mixed spellings. Save it as client_data.csv and download it.'),
             doit('Run it and get your CSV', ['Paste the code into a new Colab cell and run it.', 'If it shows an error, paste the error back to the AI and ask for a fix.', 'Download client_data.csv to your laptop.', 'Import it into your Google Sheet (File → Import → Upload).'], { label: 'Open Colab', url: 'https://colab.research.google.com' }),
@@ -162,6 +162,7 @@ const LEVELS = [
           { name: 'Prove it', steps: [
             proof('Show your three answers', 'Paste each query and its result (copy the first rows), and one line on what it means for {{client}}.', ['Three SQL queries that run', 'The result of each', 'One line per answer in plain words for {{client}}'], { kind: 'text', minChars: 300 }),
           ] },
+          ...THINK_W1.after,
         ],
       },
       task('First answers for your client', 'Your dataset and three answered questions'),
@@ -181,14 +182,14 @@ const LEVELS = [
     classHours: 2,
     agenda: [{ title: 'Why clean data matters', minutes: 15 }, { title: 'pandas cleaning, live', minutes: 70 }, { title: 'Break it, fix it', minutes: 25 }, { title: 'Questions', minutes: 10 }],
     activities: [
-      DESIGN_W2,
       {
-        key: 'clean-data', title: 'Clean data you can trust', kind: 'steps', minutes: 60, points: 40,
+        key: 'clean-data', title: 'Clean data you can trust', kind: 'steps', minutes: 90, points: 40,
         purpose: 'A wrong total loses a client faster than no total. Clean the data before you build anything on it.',
         whereYouAre: 'You have answers, but they came from messy data. This block makes them trustworthy.',
         youLeaveWith: ['A cleaning notebook anyone can rerun', 'client_clean.csv'],
         nextUp: 'Level 3: make the weekly report write itself.',
         flow: [
+          ...THINK_W2.before,
           { name: 'Load', steps: [
             read('Load the table', 'Upload client_data.csv to Colab (Files panel → Upload), then load it.', { code: 'import pandas as pd\ndf = pd.read_csv("client_data.csv")\ndf.info()\ndf.head()' }),
           ] },
@@ -201,6 +202,7 @@ const LEVELS = [
             read('Break it, then fix it', 'Parse the date column without a format and look for dates that moved to the wrong month. Then give pd.to_datetime the exact format.', { code: 'df["date"] = pd.to_datetime(df["date"], format="%Y-%m-%d")', takeaway: 'Dates are the most common silent error. Always set the format.' }),
             proof('Share your notebook', 'In Colab, Share → Anyone with the link → Viewer. Paste the link.', ['A Colab link anyone can open', 'Each cleaning step has a comment saying why', 'It ends by saving client_clean.csv'], { hosts: ['colab.research.google.com', 'drive.google.com'] }),
           ] },
+          ...THINK_W2.after,
         ],
       },
       task('Clean data you can trust', 'A rerunnable cleaning notebook and a clean dataset'),
@@ -219,14 +221,14 @@ const LEVELS = [
     classHours: 2,
     agenda: [{ title: 'From notebook to script', minutes: 30 }, { title: 'The weekly report, live', minutes: 60 }, { title: 'Push to GitHub', minutes: 20 }, { title: 'Questions', minutes: 10 }],
     activities: [
-      DESIGN_W3,
       {
-        key: 'weekly-report', title: 'Automate the weekly report', kind: 'steps', minutes: 60, points: 40,
+        key: 'weekly-report', title: 'Automate the weekly report', kind: 'steps', minutes: 105, points: 40,
         purpose: 'Clients pay for what saves them time every week. A report that writes itself is that.',
         whereYouAre: 'Your data is clean. Now the answers should arrive every week without you.',
         youLeaveWith: ['weekly_report.py on GitHub', 'A sample weekly report for {{client}}'],
         nextUp: 'Level 4: put {{kpi}} on a live dashboard.',
         flow: [
+          ...THINK_W3.before,
           { name: 'Plan', steps: [
             read('What the report says', 'A weekly report has three parts: this week\'s {{kpi}} vs last week, the top 3 and bottom 3 by one column, and one line on what to do next.', { takeaway: 'Short beats complete. Your client reads it on a phone.' }),
           ] },
@@ -239,6 +241,7 @@ const LEVELS = [
             doit('Push to GitHub', ['In your repository, Add file → Upload files.', 'Upload weekly_report.py and report.md.', 'Write a commit message like "Weekly report v1" and commit.'], { label: 'Open GitHub', url: 'https://github.com' }),
             proof('Show the script on GitHub', 'Paste the link to weekly_report.py in your repository.', ['A github.com link to weekly_report.py', 'The script has functions with docstrings', 'report.md is in the repository too'], { hosts: ['github.com'] }),
           ] },
+          ...THINK_W3.after,
         ],
       },
       task('A weekly report that writes itself', 'An automatic weekly report on GitHub'),
@@ -257,14 +260,14 @@ const LEVELS = [
     classHours: 2,
     agenda: [{ title: 'What a client looks at first', minutes: 20 }, { title: 'Looker Studio, live', minutes: 70 }, { title: 'Write the insight', minutes: 20 }, { title: 'Questions', minutes: 10 }],
     activities: [
-      DESIGN_W4,
       {
-        key: 'live-dashboard', title: 'Build the live dashboard', kind: 'steps', minutes: 60, points: 40,
+        key: 'live-dashboard', title: 'Build the live dashboard', kind: 'steps', minutes: 105, points: 40,
         purpose: 'A live link is the easiest thing to show a client, and the hardest thing to argue with.',
         whereYouAre: 'Clean data, a weekly report. Now make it visible on one page.',
         youLeaveWith: ['A live dashboard link', 'A three-line insight for {{client}}'],
         nextUp: 'Level 5: let {{client}} ask the data questions in plain words.',
         flow: [
+          ...THINK_W4.before,
           { name: 'Build', steps: [
             doit('Connect your data', ['Put client_clean.csv into a new tab of your Google Sheet.', 'In Looker Studio: Create → Report → Google Sheets → choose that tab.', 'Name the report "{{client}} – dashboard".'], { label: 'Open Looker Studio', url: 'https://lookerstudio.google.com' }),
             check('The one-page layout', ['A scorecard for {{kpi}} at the top, with change vs the previous period', 'A time chart of {{kpi}} by day or week', 'A bar chart of the top items', 'A date filter', 'A title your client understands']),
@@ -276,6 +279,7 @@ const LEVELS = [
           { name: 'Insight', steps: [
             proof('Write the insight', 'Three lines for {{client}}: What happened (with a number), So what (why it matters to them), Now what (one action).', ['A "What" line with a real number from your dashboard', 'A "So what" line about {{client}}', 'A "Now what" line with one clear action'], { kind: 'text', minChars: 120, takeaway: 'Clients buy the "Now what". The charts just make it believable.' }),
           ] },
+          ...THINK_W4.after,
         ],
       },
       task('A live dashboard for your client', 'A live dashboard and a written insight'),
@@ -294,14 +298,14 @@ const LEVELS = [
     classHours: 2,
     agenda: [{ title: 'Ask-your-data assistant, live', minutes: 60 }, { title: 'Your offer and outreach', minutes: 40 }, { title: 'Questions', minutes: 20 }],
     activities: [
-      DESIGN_W5,
       {
-        key: 'ai-assistant', title: 'Ask-your-data assistant', kind: 'steps', minutes: 50, points: 40,
+        key: 'ai-assistant', title: 'Ask-your-data assistant', kind: 'steps', minutes: 95, points: 40,
         purpose: 'Owners do not read charts; they ask questions. Give {{client}} an assistant that answers from their own numbers.',
         whereYouAre: 'Data, report, dashboard. The last build block is an AI helper on top of them.',
         youLeaveWith: ['A Colab assistant that answers questions about client_clean.csv'],
         nextUp: 'Take your kit to five real people.',
         flow: [
+          ...THINK_W5.before,
           { name: 'Set up', steps: [
             doit('Get a Gemini API key', ['Open Google AI Studio and sign in.', 'Create an API key.', 'In Colab, open the key icon (Secrets) and add GOOGLE_API_KEY with the key. Never paste it into a cell.'], { label: 'Open Google AI Studio', url: 'https://aistudio.google.com/apikey' }),
           ] },
@@ -312,6 +316,7 @@ const LEVELS = [
           { name: 'Prove it', steps: [
             proof('Show three questions it answered', 'Paste three owner-style questions and the assistant\'s answers, and mark any answer that was wrong.', ['Three questions {{client}} would ask', 'The assistant\'s answers', 'A note on any wrong answer and why'], { kind: 'text', minChars: 250 }),
           ] },
+          ...THINK_W5.after,
         ],
       },
       {
@@ -347,14 +352,14 @@ const LEVELS = [
     classHours: 3,
     agenda: [{ title: 'Case study, live', minutes: 40 }, { title: 'Demo Day', minutes: 120 }, { title: 'What next', minutes: 20 }],
     activities: [
-      DESIGN_W6,
       {
-        key: 'ship-demo', title: 'Your case study and demo', kind: 'steps', minutes: 60, points: 50,
+        key: 'ship-demo', title: 'Your case study and demo', kind: 'steps', minutes: 90, points: 50,
         purpose: 'The kit is built. Make it easy for the next client, or employer, to say yes.',
         whereYouAre: 'Six blocks done. This is the one people will see first.',
         youLeaveWith: ['A case study on GitHub', 'A 3-minute demo video', 'Your Demo Day slot'],
         nextUp: 'Send your case study to the five people from Level 5, and keep going.',
         flow: [
+          ...THINK_W6.before,
           { name: 'Case study', steps: [
             prompt('Draft the README', 'Your repository README becomes the case study.', 'Write a README for my GitHub repository client-insight-kit. Sections: The client ({{client}}), The problem ({{problem}}), What I built (SQL answers, cleaning notebook, weekly report, live dashboard, AI assistant), Results (I will fill in numbers), How to run it, Links. Simple English, short paragraphs.'),
             doit('Publish it', ['Paste the README into your repository and add your real links and numbers.', 'Commit with the message "Case study".']),
@@ -364,6 +369,7 @@ const LEVELS = [
             proof('Share your demo video', 'Record your screen with Loom, or upload to YouTube (unlisted) or Google Drive (anyone with the link). Paste the link.', ['A link that opens without signing in', 'About 3 minutes', 'Shows the dashboard and the assistant working'], { hosts: ['loom.com', 'youtube.com', 'youtu.be', 'drive.google.com'] }),
             proof('Share your case study', 'Paste the link to your repository README.', ['A github.com link to client-insight-kit', 'The README has the client, problem, what you built and links'], { hosts: ['github.com'] }),
           ] },
+          ...THINK_W6.after,
         ],
       },
       task('Your final project and demo', 'A shipped kit, a case study and a demo'),
