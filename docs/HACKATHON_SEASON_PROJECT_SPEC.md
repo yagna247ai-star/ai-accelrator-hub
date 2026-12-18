@@ -23,6 +23,17 @@ The season path reads like a course: cards to read, then one weekly task. Partic
 4. **Level 0 (Week 0, unranked): Find your niche and pick your project.** Ask → generate → prove the problem is real (3 links) → set up the toolkit → project brief.
 5. **SLN template `sln-da-real-project-v1`**: Levels 0–6, one running project, the *Client Insight Kit*: Level 1 first queries on the client's data, Level 2 clean it, Level 3 automate the weekly report, Level 4 live dashboard, Level 5 AI insight assistant, Level 6 ship, offer and Demo Day. Each Level keeps its weekly build task for review and ranks.
 6. **Level notes** become the participant's own session summary: every step with their values, answers, AI output and proofs.
+7. **Design phase (system design, inside this season; no separate season).** Every Level has one *Design it first* activity (`lib/domain/seasonProjectDesign.ts`, 30 points), placed before that Level's build, that applies the six-step method (clarify, numbers, API and data, plain design, deep dive, bottlenecks) to the block the learner is about to build for their own client. Each has a chain-of-thought prompt (the AI reasons under fixed headings, or shows every multiplication) and, in Levels 1–6, an AI mock interviewer (one question at a time, a hint each, a 1–5 score on handling a vague problem, technical depth, explaining clearly, taking hints) with a text proof. The four classic interview problems are reused as labs on the data project, our own free Colab code:
+   | Level | Design it first | Classic problem it borrows | Lab and what it shows |
+   |---|---|---|---|
+   | 0 | Think like a system designer: four habits, six steps, CoT clarify of the whole kit | — | Proof: five owner questions |
+   | 1 | The data store: size it, tables and keys | News feed (fan-out on write vs read) | **A**: count on write 180,000 rows touched vs on read 54,000,000; a late refund leaves a saved total wrong by 639 until fixed |
+   | 2 | A cleaning step you can rerun | (idempotency) | No lab; deep dive on keyed reruns |
+   | 3 | A report that arrives once | Notification system | **B**: duplicates 10 without an idempotency key, 4 with; the rest come from timeouts, so no exactly-once |
+   | 4 | A dashboard that stays fast | URL shortener (cache for a hot item) | **C**: 300 source reads without a cache, 10 with 15 minutes, 5 with 60; the cost is freshness |
+   | 5 | A fair-use limit for the assistant | Rate limiter | **D**: 10 answered then 429 (retry 4.0 s); fixed window leaks 20 of 20 at the minute boundary, token bucket 10 |
+   | 6 | Whole system: DESIGN.md with a diagram, then a 45-minute AI mock interview | All | Proof: DESIGN.md on GitHub |
+   Staff apply the template as before; the weekly tasks are unchanged. Hackathons that already applied the season keep their copy until staff re-apply it.
 
 ## 3. Rules
 
@@ -65,6 +76,7 @@ The season path reads like a course: cards to read, then one weekly task. Partic
 - [x] AC-11: Given migration 0040 on a database at 0039, when it is applied, then two tables are added and existing rows are unchanged.
 - [x] AC-12: Given the Week 0 niche step (a generate step with a `niche` output), when a participant opens it, then they see worked data-driven micro-niches (5, with "Show more" for the rest, `lib/domain/nicheExamples.ts`); clicking one fills every output in the edit form, they can change any line, and "Finalise this niche" saves them as their project values, so every later prompt uses them. A "Find more data-driven niches with AI" prompt, filled from their Week 0 answers, can be copied or opened in ChatGPT, Gemini or Claude.
 - [x] AC-13: Given any prompt step in Levels 0–6 and a participant with no niche yet, when they open it, then they see the same worked micro-niches; clicking one fills the prompt with it at once (copy and open in ChatGPT, Gemini or Claude work on that text), and "Make this my niche" saves the example's values (and its city if they have none) without marking the step done. A participant who already has a niche is refused (409) and sees no examples. Later generate steps (Level 5 "Write your offer") offer "Use a worked example", built from the participant's own niche values, to edit and save.
+- [x] AC-14: Given the SLN real-project template, when it is checked, then there is no separate system design season; every Level 0–6 has exactly one `design-` activity with points (before the build in Levels 1–6); each has a chain-of-thought prompt; Levels 1–6 have one AI interviewer scoring the four habits and a proof; Levels 1, 3, 4, 5 have a Colab lab (code with no `{{}}`, experiments, a Colab proof).
 
 ## 7. Out of scope (Phase C)
 
@@ -74,4 +86,5 @@ Screenshot (image) proofs with the vision model, web search for niche proof, 1-m
 
 - P1 (owner, 2026-12-17): one running project per participant, built across all Levels, in the session-post format.
 - P2: Level 0 is Week 0 and unranked.
+- P4 (owner, 2026-12-18): system design is a phase inside this season, not a separate season.
 - P3: AI never invents values silently: generated values are shown and editable; without AI the participant types them.

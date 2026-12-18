@@ -221,3 +221,42 @@ describe('AC-13: worked examples on later levels', () => {
     for (const g of gens) expect(workedOutputs(g.outputs!.map(o => o.key), EXAMPLE_VALUES)).not.toBeNull();
   });
 });
+
+describe('AC-14: the design phase inside the real-project season', () => {
+  const t = pathTemplate('sln-da-real-project-v1')!;
+  const levels = checkPath(t.path, 6).path!.levels;
+  const design = (week: number) => levels.find(l => l.week === week)!.activities.find(a => a.key.startsWith('design-'))!;
+  const designSteps = (week: number) => flatSteps(design(week)).map(f => f.step as PathStep & Record<string, string & string[]>);
+  it('AC-14: no separate system design season is offered', () => {
+    expect(pathTemplate('sln-system-design-v1')).toBeNull();
+  });
+  it('AC-14: every Level 0–6 has one design activity, placed before the Level\'s build, worth points', () => {
+    for (const l of levels) {
+      const keys = l.activities.map(a => a.key);
+      const d = keys.filter(k => k.startsWith('design-'));
+      expect(d, `week ${l.week}`).toHaveLength(1);
+      expect(design(l.week).points).toBeGreaterThan(0);
+      if (l.week > 0) expect(keys.indexOf(d[0]), `week ${l.week}`).toBe(0);
+    }
+  });
+  it('AC-14: every design activity has a chain-of-thought prompt; Levels 1–6 end with an AI interviewer that scores the four habits', () => {
+    for (const l of levels) expect(designSteps(l.week).some(s => s.kind === 'prompt' && /think step by step/i.test(s.prompt)), `week ${l.week}`).toBe(true);
+    for (const w of [1, 2, 3, 4, 5, 6]) {
+      const iv = designSteps(w).filter(s => s.kind === 'prompt' && /ONE AT A TIME/.test(s.prompt));
+      expect(iv, `week ${w}`).toHaveLength(1);
+      for (const habit of ['vague problem', 'technical depth', 'explaining clearly', 'taking hints']) expect(iv[0].prompt).toContain(habit);
+      expect(designSteps(w).some(s => s.kind === 'proof')).toBe(true);
+    }
+  });
+  it('AC-14: Levels 1, 3, 4 and 5 each have a Colab lab: code, experiments and a shared-notebook proof', () => {
+    for (const w of [1, 3, 4, 5]) {
+      const s = designSteps(w);
+      const lab = s.find(x => x.kind === 'read' && /^Lab [A-D] code$/.test(x.title))!;
+      expect(lab, `week ${w}`).toBeTruthy();
+      expect(lab.code.length).toBeGreaterThan(400);
+      expect(lab.code).not.toContain('{{');
+      expect(s.some(x => x.kind === 'do' && x.title === 'Experiments')).toBe(true);
+      expect(s.some(x => x.kind === 'proof' && x.hosts.includes('colab.research.google.com'))).toBe(true);
+    }
+  });
+});

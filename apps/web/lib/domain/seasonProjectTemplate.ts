@@ -3,9 +3,11 @@
  * and client; Levels 1–6 build one running project for that client, the Client Insight Kit, one block per Level.
  * Every activity is written as a session post: Where you are → stages of steps you do → Action items → Next up.
  * {{key}} is filled with the participant's own values (set in Week 0).
+ * Design phase (§2.6): every Level has a "Design it first" activity (seasonProjectDesign.ts) before its build.
  */
 import type { SeasonPathInput } from './seasonPathCore';
 import type { TemplateTask } from './seasonPathTemplates';
+import { DESIGN_W0, DESIGN_W1, DESIGN_W2, DESIGN_W3, DESIGN_W4, DESIGN_W5, DESIGN_W6 } from './seasonProjectDesign';
 
 type Step = Record<string, unknown> & { kind: string; title: string };
 const read = (title: string, body: string, extra: Partial<Step> = {}): Step => ({ kind: 'read', title, body, ...extra });
@@ -122,6 +124,7 @@ const LEVELS = [
           ] },
         ],
       },
+      DESIGN_W0,
     ],
   },
   // ── Level 1 ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -138,6 +141,7 @@ const LEVELS = [
     classHours: 2,
     agenda: [{ title: 'Make the data', minutes: 30 }, { title: 'SQL you need, live', minutes: 60 }, { title: 'Break it, fix it', minutes: 20 }, { title: 'Questions', minutes: 10 }],
     activities: [
+      DESIGN_W1,
       {
         key: 'first-answers', title: 'First answers for your client', kind: 'steps', minutes: 60, points: 40,
         purpose: 'Get three answers your client would actually want, from data that looks like theirs.',
@@ -177,6 +181,7 @@ const LEVELS = [
     classHours: 2,
     agenda: [{ title: 'Why clean data matters', minutes: 15 }, { title: 'pandas cleaning, live', minutes: 70 }, { title: 'Break it, fix it', minutes: 25 }, { title: 'Questions', minutes: 10 }],
     activities: [
+      DESIGN_W2,
       {
         key: 'clean-data', title: 'Clean data you can trust', kind: 'steps', minutes: 60, points: 40,
         purpose: 'A wrong total loses a client faster than no total. Clean the data before you build anything on it.',
@@ -214,6 +219,7 @@ const LEVELS = [
     classHours: 2,
     agenda: [{ title: 'From notebook to script', minutes: 30 }, { title: 'The weekly report, live', minutes: 60 }, { title: 'Push to GitHub', minutes: 20 }, { title: 'Questions', minutes: 10 }],
     activities: [
+      DESIGN_W3,
       {
         key: 'weekly-report', title: 'Automate the weekly report', kind: 'steps', minutes: 60, points: 40,
         purpose: 'Clients pay for what saves them time every week. A report that writes itself is that.',
@@ -251,6 +257,7 @@ const LEVELS = [
     classHours: 2,
     agenda: [{ title: 'What a client looks at first', minutes: 20 }, { title: 'Looker Studio, live', minutes: 70 }, { title: 'Write the insight', minutes: 20 }, { title: 'Questions', minutes: 10 }],
     activities: [
+      DESIGN_W4,
       {
         key: 'live-dashboard', title: 'Build the live dashboard', kind: 'steps', minutes: 60, points: 40,
         purpose: 'A live link is the easiest thing to show a client, and the hardest thing to argue with.',
@@ -287,6 +294,7 @@ const LEVELS = [
     classHours: 2,
     agenda: [{ title: 'Ask-your-data assistant, live', minutes: 60 }, { title: 'Your offer and outreach', minutes: 40 }, { title: 'Questions', minutes: 20 }],
     activities: [
+      DESIGN_W5,
       {
         key: 'ai-assistant', title: 'Ask-your-data assistant', kind: 'steps', minutes: 50, points: 40,
         purpose: 'Owners do not read charts; they ask questions. Give {{client}} an assistant that answers from their own numbers.',
@@ -339,6 +347,7 @@ const LEVELS = [
     classHours: 3,
     agenda: [{ title: 'Case study, live', minutes: 40 }, { title: 'Demo Day', minutes: 120 }, { title: 'What next', minutes: 20 }],
     activities: [
+      DESIGN_W6,
       {
         key: 'ship-demo', title: 'Your case study and demo', kind: 'steps', minutes: 60, points: 50,
         purpose: 'The kit is built. Make it easy for the next client, or employer, to say yes.',
