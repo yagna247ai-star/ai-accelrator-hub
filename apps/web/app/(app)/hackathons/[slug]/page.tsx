@@ -19,12 +19,13 @@ async function HackathonPage({ params, searchParams }: { params: Promise<{ slug:
   let d;
   try { d = await hackathonDetail(ctx, slug); } catch { notFound(); }
   const b = d.board;
-  const season = await learnerSeason(ctx, b.id); // null for weekend hackathons and for anyone outside the season's cohort
+  const season = await learnerSeason(ctx, b.id); // null for weekend hackathons and for anyone outside the season's cohort (an open season is for everyone)
   const path = season ? await learnerPath(ctx, b.id) : null; // the Level view, when the season has a path (HACKATHON_SEASON_TEMPLATE_SPEC)
   const asked = Number((await searchParams).level);
   const week = path ? pickLevel(path.levels, Number.isInteger(asked) && asked >= 0 ? asked : null) : 1;
   return (<>
     <section className="ph ph-plain"><h1 id="pageTitle"><Tv v={b.title} /></h1><p className="desc"><Tr>Status:</Tr> <Tv v={b.status} />{b.windows.submitDueAt ? ` · submit by ${new Date(b.windows.submitDueAt).toLocaleString('en-IN')}` : ''}</p></section>
+    {season?.open && <section className="card card-pad" style={{ marginTop: 18 }} aria-labelledby="hello"><h2 className="h3" id="hello"><Tr>Hello</Tr> <Tv v={ctx.name.trim().split(/\s+/)[0] || ''} />!</h2><p><Tr>Everyone is welcome to take part in this hackathon: no course needed. Start with Week 0 below.</Tr></p></section>}
     <article className="card card-pad" style={{ marginTop: 18 }}><h2 className="h3"><Tr>Brief</Tr></h2><p style={{ whiteSpace: 'pre-wrap' }}>{b.briefMd || <Tr>The full brief will be posted when the hackathon opens.</Tr>}</p></article>
     {path ? <SeasonPath p={path} week={week} /> : season && <SeasonPanel id={b.id} s={season} />}
     <HackathonPanels id={b.id} slug={b.slug} status={b.status} myTeam={d.myTeam} peerTasks={d.peerTasks} result={b.result} canJudge={d.canJudge} />

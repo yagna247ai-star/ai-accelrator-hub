@@ -13,7 +13,7 @@ import { appUrl } from '@/lib/server/mail';
 import { awardXp } from './xp';
 import { langchainProvider } from '@/lib/ai/providers/langchain';
 import { learnerSeason } from './hackathonSeason';
-import { parseSeason, seasonSchedule, seasonVisible, type SeasonConfig } from './hackathonSeasonCore';
+import { parseSeason, seasonSchedule, seasonVisible, audienceOf, type SeasonConfig } from './hackathonSeasonCore';
 import { randomBytes } from 'node:crypto';
 import {
   parseTemplateFile, templateMetaSchema, activityTotal, flatSteps, flowCounts, parseValues, mergeValues, askAnswers, aiValues, generatePrompt, proofRules, proofPrompt, proofVerdict, istDayStart, fillShown, keysIn, PROOF_TRIES_PER_DAY, PROOF_PASS, type Values, customTemplateCode, templateTaskSchema, type TemplateTask,
@@ -46,7 +46,8 @@ async function viewerCohorts(ctx: Ctx) {
 async function visibleSeason(ctx: Ctx, hackathonId: string) {
   const h = await prisma.hackathon.findFirst({ where: { id: hackathonId, tenantId: ctx.tenantId }, include: { season: true } });
   if (!h?.season) return null;
-  if (!seasonVisible({ tenantId: h.season.tenantId, cohortId: h.cohortId, publishedAt: h.season.publishedAt }, { tenantId: ctx.tenantId, cohortIds: await viewerCohorts(ctx), staff: staff(ctx) })) return null;
+  const audience = audienceOf(h.season.configJson);
+  if (!seasonVisible({ tenantId: h.season.tenantId, cohortId: h.cohortId, publishedAt: h.season.publishedAt, audience }, { tenantId: ctx.tenantId, cohortIds: audience === 'everyone' ? [] : await viewerCohorts(ctx), staff: staff(ctx) })) return null;
   const path = readPath(h.season.configJson);
   if (!path) return null;
   return { h, season: h.season, path };
@@ -108,7 +109,8 @@ async function batchesFor(ctx: Ctx, currentSeasonId: string, template: string) {
   const isStaff = staff(ctx);
   const cohortIds = isStaff ? null : await viewerCohorts(ctx);
   const rows = await prisma.hackathonSeason.findMany({
-    where: { tenantId: ctx.tenantId, ...(isStaff ? {} : { publishedAt: { not: null }, hackathon: { cohortId: { in: cohortIds ?? [] } } }) },
+    // Open seasons (HACKATHON_OPEN_SEASON_SPEC) are listed for every member; the stored JSON is compact, so the key reads exactly so.
+    where: { tenantId: ctx.tenantId, ...(isStaff ? {} : { publishedAt: { not: null }, OR: [{ hackathon: { cohortId: { in: cohortIds ?? [] } } }, { configJson: { contains: '"audience":"everyone"' } }] }) },
     select: { id: true, configJson: true, publishedAt: true, hackathon: { select: { slug: true, title: true, cohort: { select: { name: true } } } } },
     take: 50,
   });

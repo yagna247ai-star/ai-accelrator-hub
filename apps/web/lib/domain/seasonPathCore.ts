@@ -275,6 +275,15 @@ export function pickLevel(levels: { week: number; state: 'locked' | 'open' | 'cl
   return (opened.at(-1) ?? levels[0])?.week ?? 1;
 }
 
+/**
+ * Open season (HACKATHON_OPEN_SEASON_SPEC AC-5): with no course, a Level's weekly task is done when every other
+ * activity of that Level is complete. A Level with only the task never completes by itself.
+ */
+export function openTaskStatus(level: { week: number; activities: { key: string; kind: string }[] }, completed: Set<string>): 'done' | 'to_do' {
+  const others = level.activities.filter(a => a.kind !== 'task');
+  return others.length > 0 && others.every(a => completed.has(activityKey(level.week, a.key))) ? 'done' : 'to_do';
+}
+
 /** AC-6: a task activity counts as done when its submission is approved (or the activity needs no review). */
 export const taskDone = (status: string | null | undefined) => status === 'approved' || status === 'done';
 

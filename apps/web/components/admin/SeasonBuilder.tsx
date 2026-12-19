@@ -12,7 +12,7 @@ type HelpRow = { week: number; date: string; start: string; end: string; link: s
 type Props = { hackathonId: string; slug: string; cohort: { name: string; hasCourse: boolean }; levels: Level[]; initial: SeasonConfig | null; publishedAt: string | null; problems: string[] };
 
 const nextSunday = () => { const d = new Date(Date.now() + 330 * 60_000); d.setUTCDate(d.getUTCDate() + ((7 - d.getUTCDay()) % 7 || 7)); return d.toISOString().slice(0, 10); };
-const blankTask = (week: number, level = ''): TaskRow => ({ week, title: '', brief: '', levelCode: level, activityIdx: 5, dueDate: '', dueTime: '', recordingUrl: '' });
+const blankTask = (week: number, level = ''): TaskRow => ({ week, title: '', brief: '', levelCode: level || 'OPEN', activityIdx: 5, dueDate: '', dueTime: '', recordingUrl: '' });
 const opt = (s: string) => (s.trim() ? s.trim() : undefined);
 
 export function SeasonBuilder({ hackathonId, slug, cohort, levels, initial, publishedAt, problems }: Props) {
@@ -32,6 +32,8 @@ export function SeasonBuilder({ hackathonId, slug, cohort, levels, initial, publ
   const [help, setHelp] = useState<HelpRow[]>(() => (initial?.help ?? []).map(h => ({ week: h.week, date: h.date, start: h.start, end: h.end, link: h.link ?? '', recordingUrl: h.recordingUrl ?? '' })));
   const [demoDate, setDemoDate] = useState(initial?.demoDay.date ?? '');
   const [demoTime, setDemoTime] = useState(initial?.demoDay.time ?? '');
+  const [audience, setAudience] = useState<'cohort' | 'everyone'>(initial?.audience ?? 'cohort');
+  const open = audience === 'everyone';
   const [msg, setMsg] = useState<{ text: string; err: boolean; fields?: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -41,6 +43,7 @@ export function SeasonBuilder({ hackathonId, slug, cohort, levels, initial, publ
     tasks: tasks.slice(0, weeks).filter(t => t.title.trim()).map(t => ({ week: t.week, title: t.title.trim(), brief: t.brief.trim(), evidence: ['link'], levelCode: t.levelCode, activityIdx: t.activityIdx, dueDate: opt(t.dueDate), dueTime: opt(t.dueTime), recordingUrl: opt(t.recordingUrl) })),
     help: help.map(h => ({ week: h.week, date: h.date, start: h.start, end: h.end, link: opt(h.link), recordingUrl: opt(h.recordingUrl) })),
     demoDay: { date: opt(demoDate), time: opt(demoTime) },
+    audience,
   };
   const preview = useMemo(() => {
     try { const c = parseSeason(payload); return { s: seasonSchedule(c), problems: publishProblems(c), error: null }; }
@@ -56,7 +59,7 @@ export function SeasonBuilder({ hackathonId, slug, cohort, levels, initial, publ
     try {
       if (kind === 'save') await api(`/api/v1/hackathons/${hackathonId}/season`, { method: 'PUT', body: payload });
       else { await api(`/api/v1/hackathons/${hackathonId}/season`, { method: 'PUT', body: payload }); await api(`/api/v1/hackathons/${hackathonId}/season/publish`, { method: 'POST' }); }
-      setMsg({ text: kind === 'save' ? 'Saved.' : 'Published. Learners in this cohort can now see the season.', err: false });
+      setMsg({ text: kind === 'save' ? 'Saved.' : open ? 'Published. Everyone in the institution can now see the season, and each got a hello invitation.' : 'Published. Learners in this cohort can now see the season.', err: false });
       router.refresh();
     } catch (e) {
       const a = e as ApiError;
@@ -80,7 +83,8 @@ export function SeasonBuilder({ hackathonId, slug, cohort, levels, initial, publ
     <div className="stack gap-16">
       <section className="card card-pad stack gap-8">
         <p className="small">Cohort: <b>{cohort.name}</b> · {publishedAt ? <span className="badge badge-success">Published</span> : <span className="badge badge-neutral">Draft · staff only</span>} · <Link className="link" href={`/hackathons/${slug}`}>Learner view →</Link></p>
-        {!cohort.hasCourse && <p className="small" role="alert">This cohort has no course yet. Give it one in Settings → Cohorts so weekly tasks can use its activities.</p>}
+        <label className="row gap-8 small"><input type="checkbox" checked={open} onChange={e => setAudience(e.target.checked ? 'everyone' : 'cohort')} /><span><b>Open to everyone in this institution</b> (no course needed). Everyone can see and join it; on publishing, each member gets a hello invitation. Save to apply.</span></label>
+        {!open && !cohort.hasCourse && <p className="small" role="alert">This cohort has no course yet. Give it one in Settings → Cohorts so weekly tasks can use its activities.</p>}
         {problems.length > 0 && <div className="small" role="status"><b>Before publishing:</b><ul className="checklist">{problems.map(p => <li key={p}>{p}</li>)}</ul></div>}
       </section>
 
@@ -107,8 +111,8 @@ export function SeasonBuilder({ hackathonId, slug, cohort, levels, initial, publ
             <legend className="bold">Week {t.week}</legend>
             <div className="row gap-8 wrap">
               <input className="input" style={{ flex: 1, minWidth: 220 }} value={t.title} onChange={e => setTask(i, { title: e.target.value })} placeholder="Task title" maxLength={120} aria-label={`Week ${t.week} task title`} />
-              {levelSelect(t.levelCode, v => setTask(i, { levelCode: v, activityIdx: 5 }))}
-              {actSelect(t.levelCode, t.activityIdx, v => setTask(i, { activityIdx: v }))}
+              {!open && levelSelect(t.levelCode, v => setTask(i, { levelCode: v, activityIdx: 5 }))}
+              {!open && actSelect(t.levelCode, t.activityIdx, v => setTask(i, { activityIdx: v }))}
             </div>
             <textarea className="input" rows={2} value={t.brief} onChange={e => setTask(i, { brief: e.target.value })} placeholder="What to build and what to hand in" maxLength={4000} aria-label={`Week ${t.week} brief`} />
             <div className="row gap-8 wrap small">
@@ -151,7 +155,7 @@ export function SeasonBuilder({ hackathonId, slug, cohort, levels, initial, publ
         <h2 className="h3" id="prevT">Preview</h2>
         {preview.error && <p className="small" role="alert">{preview.error}</p>}
         {preview.s && <table className="table small"><thead><tr><th>Week</th><th>Task</th><th>Opens</th><th>Live class</th><th>Due</th></tr></thead><tbody>
-          {preview.s.weeks.map(w => <tr key={w.week}><td>{w.week === 0 ? '0 (unranked)' : w.week}</td><td>{w.week === 0 ? (w.task ? `First win · ${w.task.levelCode} activity ${w.task.activityIdx}` : 'First-win checklist') : w.task ? `${w.task.title} · ${w.task.levelCode} activity ${w.task.activityIdx}` : '—'}</td><td>{w.opensLabel}</td><td>{w.live?.label ?? '—'}</td><td>{w.dueLabel}</td></tr>)}
+          {preview.s.weeks.map(w => <tr key={w.week}><td>{w.week === 0 ? '0 (unranked)' : w.week}</td><td>{w.week === 0 ? (w.task ? `First win · ${w.task.levelCode} activity ${w.task.activityIdx}` : 'First-win checklist') : w.task ? (open ? `${w.task.title} · done when the Level's activities are done` : `${w.task.title} · ${w.task.levelCode} activity ${w.task.activityIdx}`) : '—'}</td><td>{w.opensLabel}</td><td>{w.live?.label ?? '—'}</td><td>{w.dueLabel}</td></tr>)}
           <tr><td>Demo</td><td>Demo Day</td><td colSpan={3}>{preview.s.demoDay.label}</td></tr>
         </tbody></table>}
         {preview.problems.length > 0 && <ul className="checklist small">{preview.problems.map(p => <li key={p}>{p}</li>)}</ul>}

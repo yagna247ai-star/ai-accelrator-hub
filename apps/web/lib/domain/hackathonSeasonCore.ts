@@ -59,10 +59,17 @@ export const seasonConfigSchema = z.object({
   demoDay: z.object({ date: isoDate.optional(), time: hhmm.optional() }).default({}),
   /** Optional first-win activity for Week 0; without it Week 0 is the checklist only. */
   week0: z.object({ levelCode: z.string().trim().min(1).max(40), activityIdx: z.number().int().min(1).max(6).default(5) }).optional(),
+  /** docs/HACKATHON_OPEN_SEASON_SPEC.md: `everyone` = open to every member of the institution, no course needed. */
+  audience: z.enum(['cohort', 'everyone']).default('cohort'),
 });
 export type SeasonConfig = z.infer<typeof seasonConfigSchema>;
 export type SeasonInput = z.input<typeof seasonConfigSchema>;
 export type SeasonTask = SeasonConfig['tasks'][number];
+
+/** The audience of a stored season, read safely: anything but `everyone` is `cohort`. */
+export function audienceOf(configJson: string | null | undefined): 'cohort' | 'everyone' {
+  try { return (JSON.parse(configJson ?? '{}') as { audience?: unknown }).audience === 'everyone' ? 'everyone' : 'cohort'; } catch { return 'cohort'; }
+}
 
 /** Validates a draft (tasks may be missing; publishProblems decides if it can go live). Throws a ZodError on bad input. */
 export const parseSeason = (input: unknown): SeasonConfig => seasonConfigSchema.parse(input);
@@ -130,14 +137,18 @@ export const weekStates = (s: SeasonSchedule, now: Date) => s.weeks.map(w => ({
   state: now < w.opensAt ? 'locked' as const : now <= w.dueAt ? 'open' as const : 'closed' as const,
 }));
 
-/** AC-10: drafts are staff-only; a published season is only for its own cohort (a season without a cohort is staff-only); nothing crosses institutions. */
+/**
+ * AC-10: drafts are staff-only; a published season is only for its own cohort (a season without a cohort is staff-only); nothing crosses institutions.
+ * Open season (HACKATHON_OPEN_SEASON_SPEC AC-2): a published `everyone` season is for every member of the institution.
+ */
 export function seasonVisible(
-  season: { tenantId: string; cohortId: string | null; publishedAt: Date | null },
+  season: { tenantId: string; cohortId: string | null; publishedAt: Date | null; audience?: 'cohort' | 'everyone' },
   viewer: { tenantId: string; cohortIds: string[]; staff: boolean },
 ): boolean {
   if (season.tenantId !== viewer.tenantId) return false;
   if (viewer.staff) return true;
   if (!season.publishedAt) return false;
+  if (season.audience === 'everyone') return true;
   return !!season.cohortId && viewer.cohortIds.includes(season.cohortId);
 }
 

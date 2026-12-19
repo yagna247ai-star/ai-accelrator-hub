@@ -8,7 +8,8 @@ import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { hasPerm } from '@/lib/server/context';
 import { badRequest, forbidden, notFound } from '@/lib/server/errors';
-import { audit } from '@/lib/server/audit';
+import { audit, notifyMany } from '@/lib/server/audit';
+import { openTaskStatus } from './seasonPathCore';
 import {
   parseSeason, publishProblems, seasonSchedule, weekStates, seasonVisible, taskStatus, seasonWeekEvents, WEEK0_CHECKLIST,
   type SeasonConfig, type TaskStatus,
@@ -77,7 +78,7 @@ export async function seasonEditor(ctx: Ctx, hackathonId: string) {
     levels,
     config,
     publishedAt: h.season?.publishedAt ?? null,
-    problems: config ? [...publishProblems(config), ...courseProblems(config, levels, !!h.cohort?.journeyId)] : [],
+    problems: config ? [...publishProblems(config), ...(config.audience === 'everyone' ? [] : courseProblems(config, levels, !!h.cohort?.journeyId))] : [],
   };
 }
 
@@ -124,7 +125,9 @@ export async function publishSeason(ctx: Ctx, hackathonId: string) {
   if (!h.season) throw badRequest('Save the season before publishing it.');
   const config = readConfig(h.season.configJson);
   if (!config) throw badRequest('The saved season is not valid any more. Open it, fix it and save again.');
-  const problems = [...publishProblems(config), ...courseProblems(config, await courseLevels(h.cohort?.journeyId ?? null), !!h.cohort?.journeyId)];
+  // An open season (HACKATHON_OPEN_SEASON_SPEC AC-3) uses no course, so only a cohort season needs the course check.
+  const open = config.audience === 'everyone';
+  const problems = [...publishProblems(config), ...(open ? [] : courseProblems(config, await courseLevels(h.cohort?.journeyId ?? null), !!h.cohort?.journeyId))];
   if (problems.length) throw badRequest('The season cannot be published yet.', Object.fromEntries(problems.map((p, i) => [`problem${i + 1}`, p])));
   if (h.season.publishedAt) return { publishedAt: h.season.publishedAt };
   const publishedAt = new Date();
@@ -132,6 +135,15 @@ export async function publishSeason(ctx: Ctx, hackathonId: string) {
     await tx.hackathonSeason.update({ where: { id: h.season!.id }, data: { publishedAt } });
     await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'hackathon.season_published', resourceType: 'HackathonSeason', resourceId: h.season!.id });
   });
+  // AC-4: say hello once, to every active member of the institution, when an open season is first published.
+  if (open) {
+    const members = await prisma.membership.findMany({ where: { tenantId: ctx.tenantId, status: 'active' }, select: { userId: true } });
+    await notifyMany(prisma, ctx.tenantId, members.map(m => m.userId), 'hackathon.open_invite', {
+      title: `Hello! You're invited to take part in ${h.title}`,
+      body: 'Everyone is welcome: no course needed. Start with Week 0.',
+      href: `/hackathons/${h.slug}`, tone: 'gold',
+    });
+  }
   return { publishedAt };
 }
 
@@ -145,25 +157,41 @@ export async function learnerSeason(ctx: Ctx, hackathonId: string, now = new Dat
   const h = await prisma.hackathon.findFirst({ where: { id: hackathonId, tenantId: ctx.tenantId }, include: { season: true, cohort: { select: { journeyId: true } } } });
   if (!h?.season) return null;
   const isStaff = staff(ctx);
-  if (!seasonVisible({ tenantId: h.season.tenantId, cohortId: h.cohortId, publishedAt: h.season.publishedAt }, { tenantId: ctx.tenantId, cohortIds: await viewerCohorts(ctx), staff: isStaff })) return null;
   const config = readConfig(h.season.configJson);
   if (!config) return null;
+  const open = config.audience === 'everyone';
+  if (!seasonVisible({ tenantId: h.season.tenantId, cohortId: h.cohortId, publishedAt: h.season.publishedAt, audience: config.audience }, { tenantId: ctx.tenantId, cohortIds: open ? [] : await viewerCohorts(ctx), staff: isStaff })) return null;
   const schedule = seasonSchedule(config);
   const states = weekStates(schedule, now);
-  const status = await taskStatuses(ctx, h.cohort?.journeyId ?? null, schedule.weeks.flatMap(w => (w.task ? [{ levelCode: w.task.levelCode, activityIdx: w.task.activityIdx }] : [])));
+  const status = open ? new Map<string, TaskStatus>() : await taskStatuses(ctx, h.cohort?.journeyId ?? null, schedule.weeks.flatMap(w => (w.task ? [{ levelCode: w.task.levelCode, activityIdx: w.task.activityIdx }] : [])));
+  const openStatus = open ? await openTaskStatuses(ctx, h.season.id, h.season.configJson) : null;
   const current = [...states].reverse().find(s => s.state === 'open')?.week ?? null;
   return {
     draft: !h.season.publishedAt,
+    open,
     current,
     demoDay: { at: schedule.demoDay.at.toISOString(), label: schedule.demoDay.label },
     checklist: WEEK0_CHECKLIST,
     weeks: schedule.weeks.map((w, i) => ({
       week: w.week, ranked: w.ranked, state: states[i].state, opensLabel: w.opensLabel, dueLabel: w.dueLabel,
-      task: w.task ? { title: w.task.title, brief: w.task.brief, evidence: w.task.evidence, href: w.task.href, status: status.get(`${w.task.levelCode}:${w.task.activityIdx}`) ?? ('to_do' as TaskStatus) } : null,
+      task: w.task ? {
+        title: w.task.title, brief: w.task.brief, evidence: w.task.evidence,
+        href: openStatus ? `/hackathons/${h.slug}?level=${w.week}` : w.task.href,
+        status: openStatus ? (openStatus.get(w.week) ?? ('to_do' as TaskStatus)) : status.get(`${w.task.levelCode}:${w.task.activityIdx}`) ?? ('to_do' as TaskStatus),
+      } : null,
       live: w.live ? { label: w.live.label, link: states[i].state === 'locked' ? null : w.live.link, recordingUrl: w.live.recordingUrl } : null,
       help: w.help.map(x => ({ label: x.label, link: x.link, recordingUrl: x.recordingUrl })),
     })),
   };
+}
+
+/** Open season (HACKATHON_OPEN_SEASON_SPEC AC-5): each week's task status from the learner's own season activities. */
+async function openTaskStatuses(ctx: Ctx, seasonId: string, configJson: string) {
+  let levels: { week: number; activities: { key: string; kind: string }[] }[] = [];
+  try { levels = ((JSON.parse(configJson) as { path?: { levels?: typeof levels } }).path?.levels ?? []).filter(l => Array.isArray(l?.activities)); } catch { levels = []; }
+  const rows = await prisma.seasonActivityProgress.findMany({ where: { seasonId, userId: ctx.userId, completedAt: { not: null } }, select: { activityKey: true } });
+  const completed = new Set(rows.map(r => r.activityKey));
+  return new Map(levels.map(l => [l.week, openTaskStatus(l, completed) as TaskStatus]));
 }
 
 /** AC-5, AC-6: status of each task from the learner's own Progress, ActivityProgress and latest Submission. */
