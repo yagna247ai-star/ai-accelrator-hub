@@ -16,7 +16,7 @@ import { learnerSeason } from './hackathonSeason';
 import { parseSeason, seasonSchedule, seasonVisible, audienceOf, type SeasonConfig } from './hackathonSeasonCore';
 import { randomBytes } from 'node:crypto';
 import {
-  parseTemplateFile, templateMetaSchema, activityTotal, flatSteps, flowCounts, parseValues, mergeValues, askAnswers, aiValues, generatePrompt, proofRules, proofPrompt, proofVerdict, istDayStart, fillShown, keysIn, PROOF_TRIES_PER_DAY, PROOF_PASS, type Values, customTemplateCode, templateTaskSchema, type TemplateTask,
+  parseTemplateFile, templateMetaSchema, activityTotal, flatSteps, flowCounts, parseValues, mergeValues, askAnswers, aiValues, generatePrompt, proofRules, proofPrompt, proofVerdict, istDayStart, withinTime, PROOF_AI_MS, fillShown, keysIn, PROOF_TRIES_PER_DAY, PROOF_PASS, type Values, customTemplateCode, templateTaskSchema, type TemplateTask,
   activityKey, checkPath, flatCards, markRead, parseSeen, pathSchema, seasonXpKey, shortDay, longDay, orderBatches, stageCounts, firstUnread, taskDone,
   type SeasonPath, type PathProblem,
 } from './seasonPathCore';
@@ -304,8 +304,8 @@ export async function generateStep(ctx: Ctx, hackathonId: string, input: { level
   if (!langchainProvider.configured()) return { manual: true as const };
   const p = generatePrompt(step, await valuesOf(l.season.id, ctx.userId));
   let out: Values | null = null;
-  try { out = aiValues((await langchainProvider.chat('season-generate', p.system, [{ role: 'user', content: p.user }])).text, step.outputs); }
-  catch (e) { console.error('season generate failed', e instanceof Error ? e.message : e); }
+  const reply = await withinTime(langchainProvider.chat('season-generate', p.system, [{ role: 'user', content: p.user }]).catch(e => { console.error('season generate failed', e instanceof Error ? e.message : e); return null; }), PROOF_AI_MS);
+  if (reply) out = aiValues(reply.text, step.outputs);
   if (!out) return { manual: true as const };
   return prisma.$transaction(async tx => {
     const values = await storeValues(tx, ctx, l.season.id, out!);
@@ -328,11 +328,11 @@ export async function submitProof(ctx: Ctx, hackathonId: string, input: { level:
   if (!ruleFixes.length) {
     if (langchainProvider.configured()) {
       const p = proofPrompt(step, await valuesOf(l.season.id, ctx.userId), content);
-      let v: ReturnType<typeof proofVerdict> = null;
-      try { v = proofVerdict((await langchainProvider.chat('season-proof', p.system, [{ role: 'user', content: p.user }])).text); }
-      catch (e) { console.error('season proof check failed', e instanceof Error ? e.message : e); }
+      // AC-15: never keep the learner waiting past the time budget; a slow or failed AI check falls back to the rules.
+      const reply = await withinTime(langchainProvider.chat('season-proof', p.system, [{ role: 'user', content: p.user }]).catch(e => { console.error('season proof check failed', e instanceof Error ? e.message : e); return 'failed' as const; }), PROOF_AI_MS);
+      const v = reply && reply !== 'failed' ? proofVerdict(reply.text) : null;
       if (v) { checkedBy = 'ai'; score = v.score; passed = v.score >= PROOF_PASS; fixes = passed ? [] : v.fixes; summary = v.summary; }
-      else { passed = true; summary = 'Checked by rules (the AI check was not available).'; }
+      else { passed = true; summary = reply === null ? 'Checked by rules (the AI check took too long).' : 'Checked by rules (the AI check was not available).'; }
     } else { passed = true; summary = 'Checked by rules.'; }
   }
   return prisma.$transaction(async tx => {

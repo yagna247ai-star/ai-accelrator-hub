@@ -13,7 +13,7 @@ import { Tv } from '@/components/i18n/Tv';
 import { useT } from '@/components/i18n/I18nProvider';
 import type { activityView } from '@/lib/domain/seasonPath';
 import { NICHE_EXAMPLES, NICHE_FIRST, MORE_NICHES_PROMPT, nicheExample, workedOutputs } from '@/lib/domain/nicheExamples';
-import { EXAMPLE_VALUES, fillShown } from '@/lib/domain/seasonPathCore';
+import { EXAMPLE_VALUES, fillShown, PROOF_AI_CHARS } from '@/lib/domain/seasonPathCore';
 
 type View = Awaited<ReturnType<typeof activityView>>;
 type Step = NonNullable<View['steps']>['items'][number];
@@ -53,7 +53,8 @@ export function ActivitySteps({ v }: { v: View }) {
 
   async function call<T>(path: string, payload: Record<string, unknown>): Promise<T | null> {
     setBusy(true); setErr('');
-    try { return await api<T>(`${base}/${path}`, { method: 'POST', body: { ...where, ...payload } }); }
+    // AI checks answer within 20 s on the server (AC-15); give them room so a slow network still gets the result.
+    try { return await api<T>(`${base}/${path}`, { method: 'POST', body: { ...where, ...payload }, ...(path === 'proof' || path === 'generate' ? { timeoutMs: 45_000 } : {}) }); }
     catch (e) { setErr(e instanceof ApiError ? e.message : t('Could not save. Try again.')); return null; }
     finally { setBusy(false); }
   }
@@ -366,6 +367,7 @@ function ProofStep({ s, busy, call, after, isDone }: { s: Step; busy: boolean; c
       {p.proofKind === 'link'
         ? <input className="input" type="url" inputMode="url" placeholder={p.hosts.length ? `https://${p.hosts[0]}/…` : 'https://…'} value={content} onChange={e => setContent(e.target.value)} />
         : <textarea className="input" rows={5} maxLength={8000} placeholder={t('Paste your result, query or answer here')} value={content} onChange={e => setContent(e.target.value)} />}
+      {p.proofKind !== 'link' && content.length > PROOF_AI_CHARS && <p className="xs muted" role="note"><Tr>Long answer: only the start and the end are checked. Paste the key part in your own words for a better score.</Tr></p>}
       {res && (
         <div className={res.passed ? 'sp-proof sp-proof-ok' : 'sp-proof sp-proof-fix'} role="status">
           <b>{res.passed ? '✅ ' + t('Proof passed') : '✍️ ' + t('Not yet')}{res.score !== null ? ` · ${res.score}/10` : ` · ${t('checked by rules')}`}</b>

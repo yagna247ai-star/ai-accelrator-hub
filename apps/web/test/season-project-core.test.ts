@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   checkPath, flatSteps, flowCounts, activityTotal, fill, fillShown, needsOwnValues, EXAMPLE_VALUES, keysIn, FILL_IN, MAX_VALUE_CHARS, parseValues, mergeValues, askAnswers, jsonIn, aiValues,
-  generatePrompt, proofRules, proofPrompt, proofVerdict, istDayStart, PROOF_PASS, type PathStep,
+  generatePrompt, proofRules, proofPrompt, proofVerdict, istDayStart, PROOF_PASS, proofForAi, withinTime, PROOF_AI_CHARS, PROOF_AI_MS, type PathStep,
 } from '@/lib/domain/seasonPathCore';
 import { pathTemplate } from '@/lib/domain/seasonPathTemplates';
 import { NICHE_EXAMPLES, NICHE_FIRST, MORE_NICHES_PROMPT, nicheExample, workedOutputs } from '@/lib/domain/nicheExamples';
@@ -257,5 +257,29 @@ describe('AC-14: thinking stages inside each build, not a separate design activi
       expect(s.some(x => x.kind === 'proof' && x.hosts.includes('colab.research.google.com'))).toBe(true);
       expect(act(w).flow.findIndex(st => st.name.startsWith('Try it: Lab'))).toBeLessThan(3);
     }
+  });
+});
+
+describe('AC-15: a long pasted answer is checked quickly', () => {
+  const chatgpt = ('**Step 1: Understand the data**\r\n\r\n\r\n   The   clinic   has   visits.   \n' + 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(40) + '\n\n\n\n').repeat(6) + 'FINAL ANSWER: repeat visits rose 12%.';
+  it('AC-15: the AI sees a compact copy: blank runs and extra spaces squeezed, at most PROOF_AI_CHARS, start and end kept', () => {
+    const s = proofForAi(chatgpt);
+    expect(s.length).toBeLessThanOrEqual(PROOF_AI_CHARS + 80);
+    expect(s).not.toMatch(/\n{3,}/);
+    expect(s).not.toMatch(/ {2,}/);
+    expect(s.startsWith('**Step 1: Understand the data**')).toBe(true);
+    expect(s).toContain('FINAL ANSWER: repeat visits rose 12%.');
+    expect(s).toMatch(/characters cut/);
+    expect(proofForAi('  short answer  ')).toBe('short answer');
+  });
+  it('AC-15: the proof prompt carries the compact copy, not the whole paste', () => {
+    const p = proofPrompt({ kind: 'proof', title: 'T', body: 'B', checklist: ['x'], proofKind: 'text', hosts: [], minChars: 20 } as unknown as Extract<PathStep, { kind: 'proof' }>, {}, chatgpt);
+    expect(p.user.length).toBeLessThan(PROOF_AI_CHARS + 600);
+  });
+  it('AC-15: a slow AI check gives up within the time budget, well under the browser\'s 30 seconds', async () => {
+    expect(PROOF_AI_MS).toBeLessThanOrEqual(20_000);
+    expect(await withinTime(Promise.resolve('ok'), 50)).toBe('ok');
+    expect(await withinTime(new Promise(r => setTimeout(() => r('late'), 200)), 20)).toBeNull();
+    expect(await withinTime(Promise.reject(new Error('down')), 50)).toBeNull();
   });
 });

@@ -469,10 +469,34 @@ export function proofRules(step: Extract<PathStep, { kind: 'proof' }>, content: 
 }
 
 /** The AI check: score 0–10 against the step's checklist, with fixes. */
+/** AC-15: at most this many characters of a proof go to the AI, and the check gives up after this long. */
+export const PROOF_AI_CHARS = 2500;
+export const PROOF_AI_MS = 20_000;
+
+/**
+ * AC-15: a compact copy of a proof for the AI. Pasted chat answers carry blank runs, padding and long middles: squeeze
+ * the whitespace, then keep the start and the end (where the result usually is) and say how much was cut.
+ */
+export function proofForAi(content: string, max = PROOF_AI_CHARS): string {
+  const s = content.replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (s.length <= max) return s;
+  const tail = Math.floor(max / 5);
+  const head = max - tail;
+  return `${s.slice(0, head).trimEnd()}\n[… ${s.length - head - tail} characters cut …]\n${s.slice(-tail).trimStart()}`;
+}
+
+/** AC-15: the promise's value, or null when it fails or takes longer than `ms`. */
+export function withinTime<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise(resolve => {
+    const timer = setTimeout(() => resolve(null), ms);
+    p.then(v => { clearTimeout(timer); resolve(v); }, () => { clearTimeout(timer); resolve(null); });
+  });
+}
+
 export function proofPrompt(step: Extract<PathStep, { kind: 'proof' }>, values: Values, content: string): { system: string; user: string } {
   return {
     system: 'You check proof of work in a data analytics hackathon. Be fair and specific. You cannot open links: judge only what is written. Score 0 to 10: 6 or more means the proof meets the checklist. Reply with one JSON object: {"score": number, "summary": string, "fixes": string[]} and nothing else. Fixes are short, concrete next actions (at most 3).',
-    user: `Step: ${fill(step.title, values)}\nWhat the participant was asked to do: ${fill(step.body, values)}\nChecklist:\n${step.checklist.map((c, i) => `${i + 1}. ${fill(c, values)}`).join('\n')}\nTheir project: ${values.niche ?? ''}\n\nTheir proof (${step.proofKind}):\n${content.slice(0, 4000)}`,
+    user: `Step: ${fill(step.title, values)}\nWhat the participant was asked to do: ${fill(step.body, values)}\nChecklist:\n${step.checklist.map((c, i) => `${i + 1}. ${fill(c, values)}`).join('\n')}\nTheir project: ${values.niche ?? ''}\n\nTheir proof (${step.proofKind}; long answers are shortened, judge what is shown):\n${proofForAi(content)}`,
   };
 }
 
