@@ -298,7 +298,23 @@
 @media (max-width:760px){
   .search-btn{flex:0 0 38px;width:38px;height:38px;padding:0;justify-content:center;margin-left:auto}
   .search-btn .lbl,.search-btn .kbd{display:none}
+  .crumb{flex-shrink:999;overflow:hidden}
+  .inst .pill,.inst.pill{padding:0}
+  /* Dropdowns open from the bar's right edge, so they stay on the screen. */
+  .topbar .user-wrap{position:static}
+  .topbar .menu,.topbar .popover{right:12px}
 }
+@media (max-width:430px){
+  .topbar{padding:0 10px;gap:4px}
+  .top-right{gap:4px}
+  .top-right .pill-streak{padding:0 8px}
+}
+/* The top bar never pushes the page sideways: a long institution name shortens with "…" and the buttons keep their size. */
+.top-right,.top-right>.inst,.inst .pill,.inst .row{min-width:0}
+.topbar>.icon-btn,.top-right>*,.inst .row>:first-child,.inst svg{flex-shrink:0}
+.top-right>.inst{flex-shrink:1}
+@media (min-width:761px) and (max-width:1023px){.crumb{flex-shrink:1;overflow:hidden}}
+.inst .pill{max-width:100%}
 
 /* Link-based tabs (server-rendered navigation) */
 .tabs-line a{padding:10px 14px;font-weight:700;color:var(--text-3);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}

@@ -14,12 +14,12 @@ export function InstitutionSwitcher({ name, logoUrl, canSwitch }: { name: string
   useEffect(() => { const f = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); }; document.addEventListener('mousedown', f); return () => document.removeEventListener('mousedown', f); }, []);
   const logo = (url: string | null, n: string, size = 22) => url ? <img src={url} alt="" width={size} height={size} style={{ width: size, height: size, borderRadius: 6, objectFit: 'cover' }} /> : <span aria-hidden="true" style={{ width: size, height: size, borderRadius: 6, display: 'inline-grid', placeItems: 'center', background: 'var(--surface-3)', fontSize: 11, fontWeight: 800 }}>{n.slice(0, 2).toUpperCase()}</span>;
   const label = <span className="row gap-6" style={{ alignItems: 'center', maxWidth: 220 }}>{logo(logoUrl, name)}<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 700, fontSize: 13.5 }}>{name}</span></span>;
-  if (!canSwitch) return <span className="pill" title={name}>{label}</span>;
+  if (!canSwitch) return <span className="pill inst" title={name}>{label}</span>;
   const toggle = async () => { const n = !open; setOpen(n); if (n && !list) { try { setList((await api<{ institutions: Inst[] }>('/api/v1/me/tenants')).institutions); } catch (e) { setErr((e as Error).message); } } };
   const pick = async (id: string) => { setBusy(id); setErr(''); try { await api('/api/v1/me/tenant', { method: 'POST', body: { tenantId: id } }); window.location.assign('/dashboard'); } catch (e) { setErr((e as Error).message); setBusy(''); } };
   const shown = (list ?? []).filter(i => !q || `${i.name} ${i.code ?? ''}`.toLowerCase().includes(q.toLowerCase()));
   return (
-    <div className="user-wrap" ref={ref}>
+    <div className="user-wrap inst" ref={ref}>
       <button type="button" className="pill" aria-haspopup="listbox" aria-expanded={open} onClick={toggle} title={t('Switch institution')}>{label}<ChevronDown size={14} aria-hidden="true" /></button>
       {open && <div className="menu" role="dialog" aria-label={t('Switch institution')} style={{ minWidth: 280, maxHeight: 420, overflow: 'auto' }}>
         <div style={{ padding: 8 }}><input className="input" type="search" autoFocus placeholder={t('Search institutions…')} aria-label={t('Search institutions')} value={q} onChange={e => setQ(e.target.value)} /></div>
