@@ -30,7 +30,7 @@ async function HackathonPage({ params, searchParams }: { params: Promise<{ slug:
     <article className="card card-pad" style={{ marginTop: 18 }}><h2 className="h3"><Tr>Brief</Tr></h2><p style={{ whiteSpace: 'pre-wrap' }}>{b.briefMd || <Tr>The full brief will be posted when the hackathon opens.</Tr>}</p></article>
     {path ? <SeasonPath p={path} week={week} /> : season && <SeasonPanel id={b.id} s={season} />}
     {(season || b.status === 'closed') && <p className="small" style={{ marginTop: 12 }}><Link className="link bold" href={`/ranks?hackathon=${b.slug}`}><Tr>See this hackathon’s ranks →</Tr></Link></p>}
-    <HackathonPanels key={b.status} id={b.id} status={b.status} myProject={d.myProject} peerTasks={d.peerTasks} entries={b.entries.map(e => ({ id: e.id, name: e.name, title: e.title, state: e.state }))} result={b.result} canSubmit={d.canSubmit} canManage={d.canManage} canJudge={d.canJudge} />
+    <HackathonPanels key={b.status} id={b.id} status={b.status} myProject={d.myProject} feedback={d.feedback} peerTasks={d.peerTasks} entries={b.entries.map(e => ({ id: e.id, name: e.name, title: e.title, state: e.state }))} result={b.result} canSubmit={d.canSubmit} canManage={d.canManage} canJudge={d.canJudge} />
     <section className="card card-pad" style={{ marginTop: 18 }} aria-labelledby="board"><h2 className="h3" id="board"><Tr>Board</Tr></h2>
       {b.entries.length === 0 && <p className="desc"><Tr>No projects submitted yet.</Tr></p>}
       <ul style={{ listStyle: 'none', padding: 0, margin: '10px 0 0', display: 'grid', gap: 8 }}>

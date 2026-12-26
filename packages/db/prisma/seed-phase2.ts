@@ -92,11 +92,11 @@ const levelDetails: Record<string, { briefing: string; learn: string[]; github: 
     eval: "Rubric L13 — Scale 30, OSS 25, Security 20, Reflection 15, Boss 10"
   },
   L14_HACKATHON: {
-    briefing: "Team Ship — 4-person hackathon, industry problem. Stakeholder: Hackathon Lead. Boss: Ship Night.",
-    learn: ["Video: Hackathon — problem discovery to demo (8m)", "MD: Team roles & contribution tracking", "Quiz: 2 Qs — fair contribution"],
+    briefing: "Solo Ship — individual hackathon, industry problem. Stakeholder: Hackathon Lead. Boss: Ship Night.",
+    learn: ["Video: Hackathon — problem discovery to demo (8m)", "MD: Planning and scoping your own build", "Quiz: 2 Qs — scoping a project"],
     github: ["org/hackathon-starter (must-run: npm run hack)"],
-    build: "Scaffold hackathon — team of 3-5, build, submit, peer review, test `npm run hack:submit`",
-    eval: "Rubric L14 — Problem 30, Teamwork 25, Innovation 20, Reflection 15, Boss 10"
+    build: "Scaffold hackathon — your own project, build, submit, peer review, test `npm run hack:submit`",
+    eval: "Rubric L14 — Problem 30, Build 25, Innovation 20, Reflection 15, Boss 10"
   },
   L15_CAREER: {
     briefing: "Career Launch — portfolio + mock. Stakeholder: Talent Partner. Boss: Portfolio Review.",
@@ -154,7 +154,7 @@ async function main(){
     {code:"quest-first-pr", title:"First PR Merged", xpReward:50, condition: JSON.stringify({prMerged:">=1"})},
     {code:"quest-streak-3", title:"3-Day Streak", xpReward:20, condition: JSON.stringify({streak:">=3"})},
     {code:"quest-level-5", title:"Reach Level 5", xpReward:100, condition: JSON.stringify({level:">=5"})},
-    {code:"quest-team-ship", title:"Team Ship", xpReward:80, condition: JSON.stringify({teamSubmission:">=1"})},
+    {code:"quest-team-ship", title:"Hackathon Ship", xpReward:80, condition: JSON.stringify({hackathonSubmission:">=1"})},
     {code:"quest-refer-1", title:"Refer a Friend", xpReward:30, condition: JSON.stringify({referrals:">=1"})},
   ];
   for(const q of quests){
@@ -190,7 +190,7 @@ async function main(){
   console.log(` ✓ Curated library policy: URL + desc + difficulty + prereqs + license + lastVerified — see docs`);
 
   // ── Phase 6: Hackathons + evaluation
-  console.log("\n🏆 Phase 6: Hackathons — teams 3-5, 10-dim rubric");
+  console.log("\n🏆 Phase 6: Hackathons — individual projects, 10-dim rubric");
   // Ensure generic rubric for hackathons exists
   const hackRubric = await prisma.rubric.findUnique({where:{code:"GENERIC_RUBRIC"}});
   console.log(` ✓ Rubric ${hackRubric?.code} 10 dims`);

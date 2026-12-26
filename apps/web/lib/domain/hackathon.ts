@@ -17,7 +17,7 @@ import { assertChildAllowed } from './childSafety';
 import { checkAnswer } from './answerQuality';
 import { viewerCohorts } from './hackathonSeason';
 import { audienceOf } from './hackathonSeasonCore';
-import { entryOwners, entryLabel } from './hackathonEntryCore';
+import { entryOwners, entryLabel, projectFeedback } from './hackathonEntryCore';
 
 export const STATUSES = ['draft', 'open', 'building', 'submit', 'review', 'closed'] as const;
 type Status = (typeof STATUSES)[number];
@@ -166,10 +166,11 @@ export async function hackathonDetail(ctx: Ctx, slug: string) {
   if (!h) throw notFound('Hackathon not found.');
   const [board, own, tasks] = await Promise.all([
     hackathonBoard(ctx, h.id),
-    prisma.hackathonEntry.findUnique({ where: { hackathonId_userId: { hackathonId: h.id, userId: ctx.userId } }, select: { title: true, repoUrl: true, deployedUrl: true, reflectionMd: true, state: true } }),
+    prisma.hackathonEntry.findUnique({ where: { hackathonId_userId: { hackathonId: h.id, userId: ctx.userId } }, select: { title: true, repoUrl: true, deployedUrl: true, reflectionMd: true, state: true, peer: { select: { scores: true, comment: true }, orderBy: { createdAt: 'asc' } } } }),
     peerTasks(ctx, h.id),
   ]);
-  return { board, myProject: own, peerTasks: tasks, canSubmit: hasPerm(ctx, 'learn:self'), canManage: hasPerm(ctx, 'cohort:manage'), canJudge: hasPerm(ctx, 'review:decide') };
+  const { peer, ...project } = own ?? { peer: [] };
+  return { board, myProject: own ? project as Omit<typeof own, 'peer'> : null, feedback: projectFeedback(h.status, peer), peerTasks: tasks, canSubmit: hasPerm(ctx, 'learn:self'), canManage: hasPerm(ctx, 'cohort:manage'), canJudge: hasPerm(ctx, 'review:decide') };
 }
 
 export async function decideHackathon(ctx: Ctx, hackathonId: string, placements: { entryId: string; place: number }[], note?: string) {

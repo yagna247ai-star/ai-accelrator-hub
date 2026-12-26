@@ -44,7 +44,7 @@ const LEVELS = [
   { idx: 12, stage: 5, code: 'L12_OSS_HACKER', title: 'Open Source Hacker', xp: 300, topics: ['GitHub exploration', 'Forking repositories', 'Git workflows', 'Understanding licences', 'Modifying projects', 'Pull requests', 'Contributing to open-source communities'] },
   { idx: 13, stage: 5, code: 'L13_AI_ENGINEER', title: 'AI Engineer', xp: 320, topics: ['Model selection', 'Model evaluation', 'Fine-tuning concepts', 'Production AI systems', 'Monitoring', 'Reliability', 'Cost optimisation', 'Security and responsible AI'] },
   { idx: 14, stage: 6, code: 'L14_CAREER_SPECIALIST', title: 'AI Career Specialist', xp: 340, topics: ['Select one specialisation', 'Complete its practical challenges'] },
-  { idx: 15, stage: 6, code: 'L15_GRANDMASTER', title: 'AI Grandmaster', xp: 350, topics: ['Industry-sponsored challenges', 'Team hackathons', 'Advanced capstone', 'Working application', 'GitHub portfolio', 'Final demonstration', 'Career-readiness assessment'] },
+  { idx: 15, stage: 6, code: 'L15_GRANDMASTER', title: 'AI Grandmaster', xp: 350, topics: ['Industry-sponsored challenges', 'Individual hackathons', 'Advanced capstone', 'Working application', 'GitHub portfolio', 'Final demonstration', 'Career-readiness assessment'] },
 ];
 
 // §9 — Level 1 activities. Answer keys live only here (server-side); the API strips them before sending.

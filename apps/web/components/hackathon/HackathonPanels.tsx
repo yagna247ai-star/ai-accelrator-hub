@@ -9,13 +9,13 @@ import { Tv } from '@/components/i18n/Tv';
 type Project = { title: string; repoUrl: string | null; deployedUrl: string | null; reflectionMd: string | null; state: string } | null;
 type Task = { entryId: string; title: string; repoUrl: string | null; deployedUrl: string | null; reflection: string | null; done: boolean };
 type Entry = { id: string; name: string; title: string; state: string };
-type Props = { id: string; status: string; myProject: Project; peerTasks: Task[]; entries: Entry[]; result: { note: string | null } | null; canSubmit: boolean; canManage: boolean; canJudge: boolean };
+type Props = { id: string; status: string; myProject: Project; feedback: { scores: { name: string; score: number }[]; comment: string }[]; peerTasks: Task[]; entries: Entry[]; result: { note: string | null } | null; canSubmit: boolean; canManage: boolean; canJudge: boolean };
 
 const DIMS = ['problem', 'build', 'reflection'];
 const EVEN = { problem: 3, build: 3, reflection: 3 };
 
 /** One hackathon's working area: my own project, peer reviews, and the staff controls (docs/HACKATHON_INDIVIDUAL_SPEC.md). */
-export function HackathonPanels({ id, status, myProject, peerTasks, entries, result, canSubmit, canManage, canJudge }: Props) {
+export function HackathonPanels({ id, status, myProject, feedback, peerTasks, entries, result, canSubmit, canManage, canJudge }: Props) {
   const t = useT();
   const router = useRouter();
   const [err, setErr] = useState('');
@@ -67,6 +67,13 @@ export function HackathonPanels({ id, status, myProject, peerTasks, entries, res
         <div><label className="field-label" htmlFor="entryRef"><Tr>Reflection</Tr></label><textarea id="entryRef" className="textarea" rows={3} value={reflection} onChange={e => setReflection(e.target.value)} placeholder={t('What you built, what went wrong and what you learned')} required /></div>
         <div className="row gap-8 wrap" style={{ alignItems: 'center' }}><button className="btn btn-gold btn-sm" type="submit" disabled={busy}>{myProject ? <Tr>Update my project</Tr> : <Tr>Submit my project</Tr>}</button><span className="muted xs"><Tr>You can update it until submissions close.</Tr></span></div>
       </form>}
+    </section>}
+    {feedback.length > 0 && <section className="card card-pad" aria-labelledby="fb"><h2 className="h3" id="fb"><Tr>Feedback on your project</Tr></h2>
+      <p className="desc"><Tr>From other learners, without their names. It does not change your points.</Tr></p>
+      {feedback.map((f, i) => <article key={i} style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 10, marginTop: 10 }}>
+        <p className="muted small">{f.scores.map((s, k) => <span key={s.name}>{k > 0 && ' · '}<Tv v={s.name} /> {s.score}/5</span>)}</p>
+        <p className="desc" style={{ whiteSpace: 'pre-wrap' }}>{f.comment}</p>
+      </article>)}
     </section>}
     {peerTasks.length > 0 && <section className="card card-pad" aria-labelledby="peer"><h2 className="h3" id="peer"><Tr>Peer reviews assigned to you</Tr></h2>
       <p className="desc"><Tr>Structured feedback only — peer scores never decide winners. Judges decide.</Tr></p>

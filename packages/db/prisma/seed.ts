@@ -139,7 +139,7 @@ async function main() {
     { idx: 11, code: 'L11_TRACK_A', title: 'Level 11 — Specialization: Choose Your Track', summary: 'Pick 1 of 8 tracks — App Dev, Agent Eng, RAG, Automation, Product, Data, Creator, Consultant.', stage: 'STAGE_SPECIALIZE', xp: 280, tags: ['specialization'] },
     { idx: 12, code: 'L12_TRACK_B', title: 'Level 12 — Deep Dive: Master Your Craft', summary: 'Intermediate pathway — ship 2 track-specific projects.', stage: 'STAGE_SPECIALIZE', xp: 300, tags: ['deep-dive'] },
     { idx: 13, code: 'L13_TRACK_C', title: 'Level 13 — Expert: Production Grade', summary: 'Advanced pathway — scale, eval, cost, security, open-source.', stage: 'STAGE_SPECIALIZE', xp: 320, tags: ['expert'] },
-    { idx: 14, code: 'L14_HACKATHON', title: 'Level 14 — Hackathon: Team Ship', summary: '4-person team hackathon — industry problem, mentor-judged.', stage: 'STAGE_LAUNCH', xp: 350, tags: ['hackathon', 'team'] },
+    { idx: 14, code: 'L14_HACKATHON', title: 'Level 14 — Hackathon: Solo Ship', summary: 'Individual hackathon — industry problem, your own project, mentor-judged.', stage: 'STAGE_LAUNCH', xp: 350, tags: ['hackathon', 'project'] },
     { idx: 15, code: 'L15_CAREER', title: 'Level 15 — Career Launch: Portfolio & Proof', summary: 'Portfolio review, mock interviews, talent marketplace, career-readiness score.', stage: 'STAGE_LAUNCH', xp: 350, tags: ['career', 'portfolio'] },
   ];
   const levels: Record<string, any> = {};

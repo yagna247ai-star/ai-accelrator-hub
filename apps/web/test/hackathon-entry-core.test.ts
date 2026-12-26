@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { entryOwners, entryLabel } from '@/lib/domain/hackathonEntryCore';
+import { entryOwners, entryLabel, projectFeedback } from '@/lib/domain/hackathonEntryCore';
 import { teamSizeProblem } from '@/lib/hackathon/templateCore';
 
 const team = { userId: null, state: 'submitted', team: { name: 'Rocket', members: [{ userId: 'a' }, { userId: 'b' }] } };
@@ -26,6 +26,11 @@ describe('entryLabel', () => {
     expect(entryLabel(solo, { ...v, hidden: true, staff: true })).toBe('Bina');
     expect(entryLabel(team, v)).toBe('Rocket');
   });
+});
+it('AC-11: feedback appears only after closing, only when finished, and carries no reviewer', () => {
+  const peer = [{ scores: '{"problem":4,"build":5}', comment: 'Clear and useful.', reviewerId: 'x' }, { scores: '{}', comment: null }, { scores: 'bad', comment: 'Still readable.' }];
+  for (const s of ['submit', 'review']) expect(projectFeedback(s, peer)).toEqual([]);
+  expect(projectFeedback('closed', peer)).toEqual([{ scores: [{ name: 'problem', score: 4 }, { name: 'build', score: 5 }], comment: 'Clear and useful.' }, { scores: [], comment: 'Still readable.' }]);
 });
 it('AC-8: the builder accepts a size of 1 only', () => { expect(teamSizeProblem(1)).toBeNull(); expect(teamSizeProblem(2)).not.toBeNull(); });
 it('AC-9: migration 0043 removes nothing and can run twice', () => {

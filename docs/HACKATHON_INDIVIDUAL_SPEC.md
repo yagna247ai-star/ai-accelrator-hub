@@ -15,7 +15,7 @@ A person could take part only through a team, and there was no way on screen to 
 1. **One project per person per hackathon.** No team and no cohort is needed. Submitting again while submissions are open updates the same project.
 2. **Who may submit:** learners, team leads and the hackathon's guests. A hackathon with a cohort takes that cohort (by membership or enrolment), or everyone in the institution when its published season is open to everyone.
 3. **Under 18:** submitting needs guardian consent. Withdrawing consent takes the person's projects out of hackathons that are not closed; the work is kept.
-4. **Peer review:** each project gets up to two reviewers who did not make it. Scores: problem, build, reflection. They never decide winners.
+4. **Peer review:** each project gets up to two reviewers who did not make it. Scores: problem, build, reflection. They never decide winners. Once the hackathon is closed, the project's owner reads the finished reviews, without the reviewers' names.
 5. **Board:** project title and the person's name. Private and under-18 people show as "Anonymous learner"; a guest sees nobody else's name; staff see real names. Repository and demo links stay hidden until the hackathon closes, except to the owner and judges.
 6. **Staff controls on the hackathon page:** organisers (`cohort:manage`) open the hackathon, open submissions and start the review. Judges (`review:decide`) pick first place and optionally second and third, which closes it. Each step asks once more, because statuses only move forward.
 7. **Points:** 10 for every submitted project and 25 more for first place, once per person.
@@ -34,7 +34,8 @@ Migration 0043, no deletions: `hackathon_entries.userId` (optional, unique with 
 - [x] AC-7: points follow rule 7, old teams included.
 - [x] AC-8: no screen or setting offers teams.
 - [x] AC-9: migration 0043 removes nothing and can run twice.
+- [x] AC-11: a learner sees the finished reviews of their own project only after it closes, with no reviewer named.
 - [x] AC-10: in the browser, staff take a hackathon from draft to published results, and a learner submits and updates a project.
 
 ## 5. Out of scope
-Course content that mentions team work (Level 14 "Team Ship"), and the unfinished challenge builder.
+The unfinished challenge builder. The starter course content (`seed*.ts`) no longer mentions teams, but text already saved in a live database is not changed.

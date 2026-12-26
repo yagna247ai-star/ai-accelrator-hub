@@ -395,6 +395,10 @@ describe('Weekend hackathons: individual projects and peer review (docs/HACKATHO
     const board = await hackathonBoard(u2, hackId);
     expect(board.status).toBe('closed');
     expect(board.entries.map(e => e.place)).toEqual([1, null, 2, null]);
+    const reviewed = await prisma.peerReview.findFirstOrThrow({ where: { reviewerId: u2.userId, comment: { not: null }, entry: { hackathonId: hackId } }, include: { entry: true } });
+    const owner = [learner, u3, old1].find(c => c.userId === reviewed.entry.userId);
+    if (owner) { const f = (await hackathonDetail(owner, 'weekend-01')).feedback; expect(f).toHaveLength(1); expect(JSON.stringify(f)).not.toContain(u2.userId); }
+    expect(owner).toBeDefined();
     expect(board.entries.find(e => e.id === mine)?.repoUrl).toContain('github.com');
     await expectErr(submitEntry(learner, hackId, project('Late')), 409);
   });

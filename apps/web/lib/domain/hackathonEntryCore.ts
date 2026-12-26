@@ -11,6 +11,19 @@ export function entryOwners(e: Entry, all: { userId: string | null; state: strin
   return (e.team?.members ?? []).map(m => m.userId).filter(id => !solo.has(id));
 }
 
+type Review = { scores: string; comment: string | null };
+/** What a learner reads about their own project: finished reviews only, without who wrote them, and only once the hackathon is closed. */
+export function projectFeedback(status: string, peer: Review[]): { scores: { name: string; score: number }[]; comment: string }[] {
+  if (status !== 'closed') return [];
+  return peer.flatMap(p => {
+    if (!p.comment) return [];
+    let raw: unknown;
+    try { raw = JSON.parse(p.scores); } catch { raw = null; }
+    const scores = raw && typeof raw === 'object' ? Object.entries(raw).filter((x): x is [string, number] => typeof x[1] === 'number').map(([name, score]) => ({ name, score })) : [];
+    return [{ scores, comment: p.comment }];
+  });
+}
+
 /** The name on the board. Staff see real names; private and under-18 people are anonymous; a guest sees nobody else's name. */
 export function entryLabel(e: Entry, v: { mine: boolean; staff: boolean; guest: boolean; hidden: boolean }): string {
   if (!e.userId) return e.team?.name ?? 'Anonymous learner';
