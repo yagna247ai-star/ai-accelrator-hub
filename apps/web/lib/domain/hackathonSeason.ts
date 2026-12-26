@@ -4,6 +4,7 @@
  * appeals, XP and /ranks stay in their current modules (AC-5, AC-6, AC-9). No row = an ordinary weekend hackathon.
  */
 import { ZodError } from 'zod';
+import { guestScope, isGuest } from './hackathonGuestCore';
 import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { hasPerm } from '@/lib/server/context';
@@ -18,7 +19,7 @@ import {
 const staff = (ctx: Ctx) => hasPerm(ctx, 'cohort:manage');
 
 async function hackathonFor(ctx: Ctx, id: string) {
-  const h = await prisma.hackathon.findFirst({ where: { id, tenantId: ctx.tenantId }, include: { season: true, cohort: { select: { id: true, name: true, journeyId: true } } } });
+  const h = await prisma.hackathon.findFirst({ where: { id, tenantId: ctx.tenantId, ...guestScope(ctx) }, include: { season: true, cohort: { select: { id: true, name: true, journeyId: true } } } });
   if (!h) throw notFound('Hackathon not found.');
   return h;
 }
@@ -147,20 +148,20 @@ export async function publishSeason(ctx: Ctx, hackathonId: string) {
   return { publishedAt };
 }
 
-async function viewerCohorts(ctx: Ctx) {
+export async function viewerCohorts(ctx: Ctx) {
   const es = await prisma.enrollment.findMany({ where: { tenantId: ctx.tenantId, userId: ctx.userId, state: { in: ['active', 'completed'] } }, select: { cohortId: true } });
   return [...new Set([ctx.cohortId, ...es.map(e => e.cohortId)].filter((x): x is string => !!x))];
 }
 
 /** The learner's season page data, or null when there is no season or the viewer may not see it (AC-10). */
 export async function learnerSeason(ctx: Ctx, hackathonId: string, now = new Date()) {
-  const h = await prisma.hackathon.findFirst({ where: { id: hackathonId, tenantId: ctx.tenantId }, include: { season: true, cohort: { select: { journeyId: true } } } });
+  const h = await prisma.hackathon.findFirst({ where: { id: hackathonId, tenantId: ctx.tenantId, ...guestScope(ctx) }, include: { season: true, cohort: { select: { journeyId: true } } } });
   if (!h?.season) return null;
   const isStaff = staff(ctx);
   const config = readConfig(h.season.configJson);
   if (!config) return null;
   const open = config.audience === 'everyone';
-  if (!seasonVisible({ tenantId: h.season.tenantId, cohortId: h.cohortId, publishedAt: h.season.publishedAt, audience: config.audience }, { tenantId: ctx.tenantId, cohortIds: open ? [] : await viewerCohorts(ctx), staff: isStaff })) return null;
+  if (!seasonVisible({ tenantId: h.season.tenantId, cohortId: h.cohortId, publishedAt: h.season.publishedAt, audience: config.audience, hackathonId: h.id }, { tenantId: ctx.tenantId, guestOf: isGuest(ctx) ? [h.id] : undefined, cohortIds: open ? [] : await viewerCohorts(ctx), staff: isStaff })) return null;
   const schedule = seasonSchedule(config);
   const states = weekStates(schedule, now);
   const status = open ? new Map<string, TaskStatus>() : await taskStatuses(ctx, h.cohort?.journeyId ?? null, schedule.weeks.flatMap(w => (w.task ? [{ levelCode: w.task.levelCode, activityIdx: w.task.activityIdx }] : [])));

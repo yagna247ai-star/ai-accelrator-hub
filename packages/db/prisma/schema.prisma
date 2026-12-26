@@ -509,6 +509,7 @@ model Hackathon {
   reviewDueAt  DateTime?
   rubricCode   String?
   maxTeamSize  Int       @default(5)
+  guestJoinCode String?  @unique // docs/HACKATHON_GUEST_SPEC.md: the public join link for outsiders; null = off
   resultJson   String? // placements + judge note, set on decide
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -519,6 +520,7 @@ model Hackathon {
   season  HackathonSeason?
   build      HackathonBuild?
   challenges HackathonChallenge[]
+  guests     HackathonGuest[]
 
   @@unique([tenantId, slug])
   @@index([tenantId, status])
@@ -1959,6 +1961,7 @@ model Invitation {
   name        String?
   role        String    @default("learner") // learner | tenant_admin | ...
   cohortId    String?
+  hackathonId String? // set for a hackathon_guest invitation (docs/HACKATHON_GUEST_SPEC.md)
   token       String    @unique
   createdById String
   createdAt   DateTime  @default(now())
@@ -2185,4 +2188,20 @@ model TierAssignment {
   @@unique([tenantId, userId, levelId])
   @@index([tenantId, levelId])
   @@map("tier_assignments")
+}
+
+/// docs/HACKATHON_GUEST_SPEC.md: an outsider (role hackathon_guest) and a hackathon they joined.
+model HackathonGuest {
+  id          String   @id @default(cuid())
+  tenantId    String
+  hackathonId String
+  userId      String
+  via         String // link | invite
+  createdAt   DateTime @default(now())
+
+  hackathon Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+
+  @@unique([hackathonId, userId])
+  @@index([tenantId, userId])
+  @@map("hackathon_guests")
 }

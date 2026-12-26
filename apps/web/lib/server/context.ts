@@ -7,6 +7,7 @@ import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { can, effectivePerms, type Permission, type Role, isRole } from './rbac';
 import { forbidden, unauthorized } from './errors';
+import { isGuest, guestPathAllowed } from '@/lib/domain/hackathonGuestCore';
 
 export type Ctx = { userId: string; email: string; name: string; tenantId: string; tenantSlug: string; tenantName: string; role: Role; cohortId: string | null; superAdmin: boolean;
   /** Effective permissions (role + grants − revokes). Absent on hand-built contexts, which then use the role. */
@@ -61,7 +62,14 @@ async function switchedTenant(): Promise<string | null> {
 export async function requireCtx(): Promise<Ctx> {
   const ctx = await getCtx();
   if (!ctx) throw unauthorized();
+  // docs/HACKATHON_GUEST_SPEC.md rule 2: a hackathon guest reaches only the hackathon pages and APIs (and Ranks, Help, their account).
+  if (isGuest(ctx) && !guestPathAllowed(ctx, await currentPath())) throw forbidden('This page is not part of your hackathon.');
   return ctx;
+}
+
+/** The request path the middleware stamped (x-pathname). Outside a request (scripts, tests) there is none: guests are then refused. */
+async function currentPath(): Promise<string> {
+  try { const { headers } = await import('next/headers'); return (await headers()).get('x-pathname') ?? ''; } catch { return ''; }
 }
 
 export async function requirePerm(p: Permission): Promise<Ctx> {

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { getCtx } from "@/lib/server/context";
+import { isGuest } from '@/lib/domain/hackathonGuestCore';
 import { leaderboard } from "@/lib/domain/insights";
 
 // Restored 2026-11-07 with the same fields. Now requires sign-in and is scoped to the caller's
@@ -8,6 +9,7 @@ import { leaderboard } from "@/lib/domain/insights";
 export async function GET() {
   const ctx = await getCtx();
   if (!ctx) return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Sign in to continue." } }, { status: 401 });
+  if (ctx && isGuest(ctx)) return NextResponse.json({ error: { code: 'FORBIDDEN', message: 'This page is not part of your hackathon.' } }, { status: 403 }); // docs/HACKATHON_GUEST_SPEC.md rule 2
   const quests = await prisma.quest.findMany({ orderBy: { xpReward: "desc" } });
   const badges = await prisma.badge.findMany({ orderBy: { xpBonus: "desc" }, take: 20 });
   // Mock seasonal: current month quest

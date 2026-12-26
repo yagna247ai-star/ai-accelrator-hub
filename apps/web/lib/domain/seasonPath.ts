@@ -4,6 +4,7 @@
  * The path is stored in hackathon_seasons.configJson under "path"; the weekly schedule, task status and visibility
  * come from hackathonSeason.ts, so a path never changes who can see a season or when a week opens.
  */
+import { guestScope, isGuest } from './hackathonGuestCore';
 import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { hasPerm } from '@/lib/server/context';
@@ -44,10 +45,10 @@ async function viewerCohorts(ctx: Ctx) {
 
 /** The season row with its path, if the viewer may see it (same rule as learnerSeason, AC-10 of the season spec). */
 async function visibleSeason(ctx: Ctx, hackathonId: string) {
-  const h = await prisma.hackathon.findFirst({ where: { id: hackathonId, tenantId: ctx.tenantId }, include: { season: true } });
+  const h = await prisma.hackathon.findFirst({ where: { id: hackathonId, tenantId: ctx.tenantId, ...guestScope(ctx) }, include: { season: true } });
   if (!h?.season) return null;
   const audience = audienceOf(h.season.configJson);
-  if (!seasonVisible({ tenantId: h.season.tenantId, cohortId: h.cohortId, publishedAt: h.season.publishedAt, audience }, { tenantId: ctx.tenantId, cohortIds: audience === 'everyone' ? [] : await viewerCohorts(ctx), staff: staff(ctx) })) return null;
+  if (!seasonVisible({ tenantId: h.season.tenantId, cohortId: h.cohortId, publishedAt: h.season.publishedAt, audience, hackathonId: h.id }, { tenantId: ctx.tenantId, guestOf: isGuest(ctx) ? [h.id] : undefined, cohortIds: audience === 'everyone' ? [] : await viewerCohorts(ctx), staff: staff(ctx) })) return null;
   const path = readPath(h.season.configJson);
   if (!path) return null;
   return { h, season: h.season, path };
@@ -373,7 +374,7 @@ const nextSunday = (now: Date) => { const d = new Date(now.getTime() + 330 * 60_
 /** AC-10, AC-13: what the staff path editor needs, including how to invite participants to the season's cohort. */
 export async function pathEditor(ctx: Ctx, hackathonId: string) {
   if (!staff(ctx)) throw forbidden();
-  const h = await prisma.hackathon.findFirst({ where: { id: hackathonId, tenantId: ctx.tenantId }, include: { season: true, cohort: { select: { id: true, name: true, inviteCode: true } } } });
+  const h = await prisma.hackathon.findFirst({ where: { id: hackathonId, tenantId: ctx.tenantId, ...guestScope(ctx) }, include: { season: true, cohort: { select: { id: true, name: true, inviteCode: true } } } });
   if (!h) throw notFound('Hackathon not found.');
   const progress = h.season ? await prisma.seasonActivityProgress.count({ where: { seasonId: h.season.id } }) : 0;
   const learners = h.cohortId ? await prisma.enrollment.count({ where: { tenantId: ctx.tenantId, cohortId: h.cohortId, state: { in: ['active', 'completed'] } } }) : 0;
@@ -394,7 +395,7 @@ export async function pathEditor(ctx: Ctx, hackathonId: string) {
 /** AC-8, AC-10: save an edited path, or apply a template (refused once any learner has progress). */
 export async function savePath(ctx: Ctx, hackathonId: string, input: { path?: unknown; template?: string; import?: string }, now = new Date()) {
   if (!staff(ctx)) throw forbidden();
-  const h = await prisma.hackathon.findFirst({ where: { id: hackathonId, tenantId: ctx.tenantId }, include: { season: true } });
+  const h = await prisma.hackathon.findFirst({ where: { id: hackathonId, tenantId: ctx.tenantId, ...guestScope(ctx) }, include: { season: true } });
   if (!h) throw notFound('Hackathon not found.');
   if (!h.cohortId) throw badRequest('A season belongs to one cohort. Pick a cohort for this hackathon first.');
   const before = h.season ? rawConfig(h.season.configJson) : null;
@@ -434,7 +435,7 @@ export async function savePath(ctx: Ctx, hackathonId: string, input: { path?: un
 
 /** The hackathon id for a slug in the viewer's institution, or null. */
 export async function hackathonIdBySlug(ctx: Ctx, slug: string) {
-  const h = await prisma.hackathon.findFirst({ where: { slug, tenantId: ctx.tenantId }, select: { id: true } });
+  const h = await prisma.hackathon.findFirst({ where: { slug, tenantId: ctx.tenantId, ...guestScope(ctx) }, select: { id: true } });
   return h?.id ?? null;
 }
 
@@ -479,7 +480,7 @@ const metaOrThrow = (input: unknown) => {
 export async function saveAsTemplate(ctx: Ctx, hackathonId: string, input: unknown) {
   if (!staff(ctx)) throw forbidden();
   const meta = metaOrThrow(input);
-  const h = await prisma.hackathon.findFirst({ where: { id: hackathonId, tenantId: ctx.tenantId }, include: { season: true } });
+  const h = await prisma.hackathon.findFirst({ where: { id: hackathonId, tenantId: ctx.tenantId, ...guestScope(ctx) }, include: { season: true } });
   if (!h) throw notFound('Hackathon not found.');
   const path = h.season ? readPath(h.season.configJson) : null;
   if (!path) throw badRequest('This season has no path yet. Apply a template or build the Levels first, then save it as a template.');

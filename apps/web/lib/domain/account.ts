@@ -2,6 +2,8 @@
  * Accounts: registration (public or via institution invite code), age-aware safety defaults (§21),
  * privacy settings, DPDP-style data export and deletion requests (§28).
  */
+import { GUEST_ROLE } from './hackathonGuestCore';
+import { addGuest, hackathonForCode } from './hackathonGuest';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -29,6 +31,8 @@ export const registerSchema = z.object({
   trackAck: z.boolean().optional(),
   // The link from an invitation email: it brings the person to the institution that invited them, with the role it names.
   inviteToken: z.string().trim().max(80).optional().or(z.literal('')),
+  // A hackathon join link (docs/HACKATHON_GUEST_SPEC.md rule 11): the account becomes a guest of that hackathon only.
+  hackathonCode: z.string().trim().max(40).optional().or(z.literal('')),
   // Set after the person sees "You may already have an account" and says it is someone else (docs/IDENTITY_DEDUP_RESEARCH.md).
   confirmNewAccount: z.boolean().optional(),
 }).refine(v => !v.guardianEmail || v.guardianEmail !== v.email, { path: ['guardianEmail'], error: 'Use your parent or guardian’s email, not your own.' });
@@ -73,7 +77,9 @@ export async function register(input: z.infer<typeof registerSchema>) {
   if (minor && !input.guardianEmail) throw badRequest('Learners under 18 need a parent or guardian email for consent.', { guardianEmail: 'Required for learners under 18.' });
   await assertNoDuplicate({ name: input.name, email: input.email }, { confirmedNew: input.confirmNewAccount }); // docs/IDENTITY_DEDUP_SPEC.md: same mailbox or same person, no second account
 
-  const base = await registrationTenant(input.inviteCode);
+  const joinH = input.hackathonCode ? await hackathonForCode(input.hackathonCode) : null;
+  if (input.hackathonCode && !joinH) throw badRequest('This join link does not work. Ask the organiser for a new one.');
+  const base = joinH ? { tenantId: joinH.tenantId, cohortId: null } : await registrationTenant(input.inviteCode);
   // An invitation for this email (by its link, or found by email in the institution being joined) sets the role and the cohort. Adults only.
   let invite = null as Awaited<ReturnType<typeof invitationForSignup>>;
   if (!minor) {
@@ -81,14 +87,20 @@ export async function register(input: z.infer<typeof registerSchema>) {
     if (byToken && !inviteProblem(byToken, input.email, new Date())) invite = byToken;
     else invite = await invitationForSignup(base.tenantId, input.email);
   }
+  // A guest invitation only counts when no join link was used, or when it is for the same institution.
+  if (joinH && invite && invite.tenantId !== joinH.tenantId) invite = null;
+  const guestInvite = invite?.role === GUEST_ROLE && invite.hackathonId ? invite.hackathonId : null;
+  const guestOf = joinH ? { hackathonId: joinH.id, via: 'link' as const } : guestInvite ? { hackathonId: guestInvite, via: 'invite' as const } : null;
   const tenantId = invite?.tenantId ?? base.tenantId;
-  const cohortId = invite ? invite.cohortId ?? (invite.tenantId === base.tenantId ? base.cohortId : null) : base.cohortId;
+  const cohortId = guestOf ? null : invite ? invite.cohortId ?? (invite.tenantId === base.tenantId ? base.cohortId : null) : base.cohortId;
   const asAdmin = invite?.role === 'tenant_admin';
+  const guestSlug = guestOf ? (await prisma.hackathon.findFirst({ where: { id: guestOf.hackathonId, tenantId }, select: { slug: true } }))?.slug ?? null : null;
+  if (guestOf && !guestSlug) throw badRequest('This hackathon no longer exists.');
   // The learner's chosen course: one published in this institution or in the shared catalogue; otherwise the institution's default.
   let journey: { id: string; slug?: string; title?: string; fromTenantId: string } | null;
-  const batch = asAdmin ? null : await cohortCourseFor(tenantId, cohortId); // a cohort's own course wins over any choice (spec AC-5)
-  if (asAdmin) {
-    journey = null; // an invited admin runs the institution; they pick a course later if they want one
+  const batch = asAdmin || guestOf ? null : await cohortCourseFor(tenantId, cohortId); // a cohort's own course wins over any choice (spec AC-5)
+  if (asAdmin || guestOf) {
+    journey = null; // an invited admin runs the institution; a hackathon guest has no course (docs/HACKATHON_GUEST_SPEC.md)
   } else if (batch) {
     if (publicJourneyConfig(batch.config)?.track === 'critical' && !input.trackAck) throw badRequest('Confirm the Critical track rules to start the Critical track.', { trackAck: 'Tick the box to confirm the rules for the Critical track.' });
     journey = { id: batch.id, slug: batch.slug, title: batch.title, fromTenantId: tenantId };
@@ -109,18 +121,20 @@ export async function register(input: z.infer<typeof registerSchema>) {
   const created = await prisma.$transaction(async tx => {
     const user = await tx.user.create({ data: { email: input.email, name: input.name, passwordHash: hash, emailVerified: false, area: DEFAULT_AREA } });
     await recordPrimaryEmail(tx, user.id, input.email);
-    await tx.membership.create({ data: { tenantId, userId: user.id, roleId: learner.id, cohortId, status: 'active' } });
+    if (!guestOf) await tx.membership.create({ data: { tenantId, userId: user.id, roleId: learner.id, cohortId, status: 'active' } });
     await tx.userSetting.create({ data: { tenantId, userId: user.id, ageBand: minor ? 'minor' : 'adult', guardianEmail: minor ? input.guardianEmail || null : null, guardianConsent: minor ? 'pending' : 'not_required', leaderboardVisibility: minor ? 'private' : 'cohort', globalOptIn: false } });
     await tx.streak.create({ data: { tenantId, userId: user.id } });
     await tx.entitlement.create({ data: { tenantId, userId: user.id, feature: 'ai_credits', remaining: 40 } });
     if (journey && l1 && !fromCatalogue) await enrollInJourney(tx, { tenantId, userId: user.id, journeyId: journey.id, cohortId });
+    if (guestOf) await addGuest(tx, { tenantId, hackathonId: guestOf.hackathonId, userId: user.id, via: guestOf.via, newAccount: true });
     await audit(tx, { tenantId, actorUserId: user.id, action: 'user.registered', resourceType: 'User', resourceId: user.id, after: { viaInvite: !!cohortId, minor } });
     if (invite) {
       await tx.invitation.update({ where: { id: invite.id }, data: { usedAt: new Date() } });
       await audit(tx, { tenantId, actorUserId: user.id, action: 'invitation.used', resourceType: 'Invitation', resourceId: invite.id, after: { role: invite.role, cohortId } });
     }
-    await notify(tx, tenantId, user.id, 'welcome', { title: 'Welcome to AI Accelerator Hub', body: !l1 ? 'Your account is ready. Choose your course to begin.' : minor ? 'Guardian consent is pending. Learning is open now; community features unlock once your guardian approves.' : `Start with Level 1 — ${l1.title}.`, href: l1 ? `/levels/${l1.code}` : '/levels', tone: 'gold' });
-    return { userId: user.id, minor, guardianConsent: minor ? 'pending' : 'not_required' };
+    if (guestSlug) await notify(tx, tenantId, user.id, 'welcome', { title: 'Welcome to the hackathon', body: minor ? 'Guardian consent is pending. Team features unlock once your guardian approves.' : 'Open the hackathon to see this week’s tasks.', href: `/hackathons/${guestSlug}`, tone: 'gold' });
+    else await notify(tx, tenantId, user.id, 'welcome', { title: 'Welcome to AI Accelerator Hub', body: !l1 ? 'Your account is ready. Choose your course to begin.' : minor ? 'Guardian consent is pending. Learning is open now; community features unlock once your guardian approves.' : `Start with Level 1 — ${l1.title}.`, href: l1 ? `/levels/${l1.code}` : '/levels', tone: 'gold' });
+    return { userId: user.id, minor, guardianConsent: minor ? 'pending' : 'not_required', next: guestSlug ? `/hackathons/${guestSlug}` : null };
   }, { maxWait: 10_000, timeout: 15_000 }).catch((e: unknown) => {
     // Two submits racing past the findUnique check above: the unique index on email decides.
     if ((e as { code?: string })?.code === 'P2002') throw conflict('An account with this email already exists. Try signing in.');

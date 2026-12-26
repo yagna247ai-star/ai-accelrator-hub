@@ -12,6 +12,7 @@ import { profileBadge } from '@/lib/domain/levelTitles';
 import { areaStandings } from '@/lib/domain/standings';
 import { myAreaCrown } from '@/lib/domain/standingsCore';
 import { Shell, type NavItem } from '@/components/app/Shell';
+import { isGuest, guestPathAllowed, guestNav } from '@/lib/domain/hackathonGuestCore';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const ctx = await getCtx();
   if (!ctx) redirect('/login');
   if (ctx.mustChangePassword) redirect('/settings/password'); // an admin asked for a new password (lives outside this layout)
+  // docs/HACKATHON_GUEST_SPEC.md rules 2 and 4: a hackathon guest gets only the hackathon menu, and any other page sends them to Hackathons.
+  if (isGuest(ctx)) {
+    if (!guestPathAllowed(ctx, (await headers()).get('x-pathname') ?? '')) redirect('/hackathons');
+    const [tenantRow, me, unread, memberships] = await Promise.all([
+      prisma.tenant.findUnique({ where: { id: ctx.tenantId }, select: { name: true, logoUrl: true } }),
+      prisma.user.findUnique({ where: { id: ctx.userId }, select: { avatarUrl: true } }),
+      prisma.notification.count({ where: { tenantId: ctx.tenantId, userId: ctx.userId, channel: 'in_app', state: { not: 'read' } } }),
+      prisma.membership.count({ where: { userId: ctx.userId, status: 'active', tenant: { status: 'active' } } }),
+    ]);
+    return <Shell user={{ name: ctx.name, roleLabel: ROLE_LABEL[ctx.role], tenant: ctx.tenantName, avatarUrl: me?.avatarUrl ?? null, badge: null, crown: null }} nav={guestNav()} unread={unread} institution={{ name: tenantRow?.name ?? ctx.tenantName, logoUrl: tenantRow?.logoUrl ?? null, canSwitch: memberships > 1 }} xp={null} streak={null} reportButton={false}>{children}</Shell>;
+  }
   const nav: NavItem[] = [];
   const learner = isLearner(ctx);
   if (learner) nav.push(

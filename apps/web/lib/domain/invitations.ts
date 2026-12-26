@@ -12,6 +12,8 @@ import { audit, notify } from '@/lib/server/audit';
 import { appUrl, sendMail } from '@/lib/server/mail';
 import { findUserByAnyEmail } from './identity';
 import { enrollInJourney, defaultJourney } from './journeyAccess';
+import { GUEST_ROLE, inviteRoleChange } from './hackathonGuestCore';
+import { addGuest } from './hackathonGuest';
 import { inviteExpiry, inviteProblem, parseBulkList, previewBulk, MAX_BULK_ROWS, type PreviewRow } from './invitationCore';
 
 const need = (ctx: Ctx) => { if (!hasPerm(ctx, 'members:manage')) throw forbidden('You cannot invite people to this institution.'); };
@@ -136,7 +138,8 @@ export async function describeInvitation(token: string) {
   const i = await invitationByToken(token);
   if (!i) return null;
   const problem = inviteProblem(i, i.email, new Date());
-  return { institution: i.tenant.name, code: i.tenant.code, role: i.role, email: i.email, problem: problem && !/different email/.test(problem) ? problem : null };
+  const hackathon = i.role === GUEST_ROLE && i.hackathonId ? (await prisma.hackathon.findFirst({ where: { id: i.hackathonId, tenantId: i.tenantId }, select: { title: true } }))?.title ?? null : null;
+  return { institution: i.tenant.name, code: i.tenant.code, role: i.role, email: i.email, hackathon, problem: problem && !/different email/.test(problem) ? problem : null };
 }
 
 /** Accept while signed in. The signed-in account must own the invited email. */
@@ -148,10 +151,33 @@ export async function acceptInvitation(ctx: { userId: string }, token: string) {
   const mine = [user.email, ...user.emails.map(e => e.email)].map(e => e.toLowerCase());
   const problem = mine.includes(i.email.toLowerCase()) ? inviteProblem(i, i.email, new Date()) : inviteProblem(i, user.email, new Date());
   if (problem) throw badRequest(problem);
+  // docs/HACKATHON_GUEST_SPEC.md rule 12: a guest invitation adds the person to its hackathon only.
+  if (i.role === GUEST_ROLE) {
+    if (!i.hackathonId) throw badRequest('This invitation has no hackathon. Ask the organiser for a new one.');
+    const hackathonId = i.hackathonId;
+    const h = await prisma.hackathon.findFirst({ where: { id: hackathonId, tenantId: i.tenantId }, select: { slug: true } });
+    if (!h) throw notFound('This hackathon no longer exists.');
+    await prisma.$transaction(async tx => {
+      await addGuest(tx, { tenantId: i.tenantId, hackathonId, userId: ctx.userId, via: 'invite' });
+      await tx.invitation.update({ where: { id: i.id }, data: { usedAt: new Date() } });
+      await audit(tx, { tenantId: i.tenantId, actorUserId: ctx.userId, action: 'invitation.used', resourceType: 'Invitation', resourceId: i.id, after: { role: i.role, hackathonId } });
+    });
+    return { tenantId: i.tenantId, role: i.role, href: `/hackathons/${h.slug}` };
+  }
   const role = await prisma.role.findUniqueOrThrow({ where: { code: i.role } });
-  const already = await prisma.membership.findUnique({ where: { tenantId_userId: { tenantId: i.tenantId, userId: ctx.userId } } });
-  const journey = i.role === 'learner' ? await joinCourse(i.tenantId, i.cohortId) : null;
+  const already = await prisma.membership.findUnique({ where: { tenantId_userId: { tenantId: i.tenantId, userId: ctx.userId } }, include: { role: { select: { code: true } } } });
+  // Rule 13: a guest invited as a learner becomes one, with the course, as a new learner would. A member is never lowered.
+  const change = already ? inviteRoleChange(already.role.code, i.role) : null;
+  const becomesLearner = !already || (change === 'learner' && already.role.code === GUEST_ROLE);
+  const journey = i.role === 'learner' && becomesLearner ? await joinCourse(i.tenantId, i.cohortId) : null;
   await prisma.$transaction(async tx => {
+    if (already && change) {
+      await tx.membership.update({ where: { id: already.id }, data: { roleId: role.id, ...(change === 'learner' && i.cohortId ? { cohortId: i.cohortId } : {}) } });
+      if (change === 'learner') {
+        await tx.streak.upsert({ where: { tenantId_userId: { tenantId: i.tenantId, userId: ctx.userId } }, update: {}, create: { tenantId: i.tenantId, userId: ctx.userId } });
+        if (journey) await enrollInJourney(tx, { tenantId: i.tenantId, userId: ctx.userId, journeyId: journey, cohortId: i.cohortId });
+      }
+    }
     if (!already) {
       await tx.membership.create({ data: { tenantId: i.tenantId, userId: ctx.userId, roleId: role.id, cohortId: i.cohortId, status: 'active' } });
       await tx.userSetting.upsert({ where: { tenantId_userId: { tenantId: i.tenantId, userId: ctx.userId } }, update: {}, create: { tenantId: i.tenantId, userId: ctx.userId } });
@@ -159,13 +185,11 @@ export async function acceptInvitation(ctx: { userId: string }, token: string) {
         await tx.streak.upsert({ where: { tenantId_userId: { tenantId: i.tenantId, userId: ctx.userId } }, update: {}, create: { tenantId: i.tenantId, userId: ctx.userId } });
         if (journey) await enrollInJourney(tx, { tenantId: i.tenantId, userId: ctx.userId, journeyId: journey, cohortId: i.cohortId });
       }
-    } else if (i.role === 'tenant_admin' && already.roleId !== role.id) {
-      await tx.membership.update({ where: { id: already.id }, data: { roleId: role.id } });
     }
     await tx.invitation.update({ where: { id: i.id }, data: { usedAt: new Date() } });
     await audit(tx, { tenantId: i.tenantId, actorUserId: ctx.userId, action: 'invitation.used', resourceType: 'Invitation', resourceId: i.id, after: { role: i.role, cohortId: i.cohortId } });
   });
-  return { tenantId: i.tenantId, role: i.role };
+  return { tenantId: i.tenantId, role: i.role, href: '/dashboard' };
 }
 
 /** A learner invited to a cohort joins its course when it has one that is open, else the institution default. */

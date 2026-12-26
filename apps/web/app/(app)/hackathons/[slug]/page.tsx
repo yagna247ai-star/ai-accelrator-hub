@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireCtx } from '@/lib/server/context';
 import { hackathonDetail } from '@/lib/domain/hackathon';
@@ -28,6 +29,7 @@ async function HackathonPage({ params, searchParams }: { params: Promise<{ slug:
     {season?.open && <section className="card card-pad" style={{ marginTop: 18 }} aria-labelledby="hello"><h2 className="h3" id="hello"><Tr>Hello</Tr> <Tv v={ctx.name.trim().split(/\s+/)[0] || ''} />!</h2><p><Tr>Everyone is welcome to take part in this hackathon: no course needed. Start with Week 0 below.</Tr></p></section>}
     <article className="card card-pad" style={{ marginTop: 18 }}><h2 className="h3"><Tr>Brief</Tr></h2><p style={{ whiteSpace: 'pre-wrap' }}>{b.briefMd || <Tr>The full brief will be posted when the hackathon opens.</Tr>}</p></article>
     {path ? <SeasonPath p={path} week={week} /> : season && <SeasonPanel id={b.id} s={season} />}
+    {(season || b.status === 'closed') && <p className="small" style={{ marginTop: 12 }}><Link className="link bold" href={`/ranks?hackathon=${b.slug}`}><Tr>See this hackathon’s ranks →</Tr></Link></p>}
     <HackathonPanels id={b.id} slug={b.slug} status={b.status} myTeam={d.myTeam} peerTasks={d.peerTasks} result={b.result} canJudge={d.canJudge} />
     <section className="card card-pad" style={{ marginTop: 18 }} aria-labelledby="board"><h2 className="h3" id="board"><Tr>Board</Tr></h2>
       {b.entries.length === 0 && <p className="desc"><Tr>No teams entered yet.</Tr></p>}

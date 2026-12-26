@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { getCtx } from "@/lib/server/context";
+import { isGuest } from '@/lib/domain/hackathonGuestCore';
 
 const curated = [
   { name:"Voicebox (Meta)", url:"https://github.com/facebookresearch/voicebox", desc:"Speech generation", difficulty:"Advanced", prereqs:["L05"], license:"CC-BY-NC 4.0 (research only — not commercial)", lastVerified:"2026-11-04"},
@@ -16,6 +17,7 @@ const curated = [
 export async function GET(){
   const ctx = await getCtx();
   if (!ctx) return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Sign in to continue." } }, { status: 401 });
+  if (ctx && isGuest(ctx)) return NextResponse.json({ error: { code: 'FORBIDDEN', message: 'This page is not part of your hackathon.' } }, { status: 403 }); // docs/HACKATHON_GUEST_SPEC.md rule 2
   const projects = await prisma.project.findMany({where:{isPublic:true, tenantId: ctx.tenantId}, include:{repos:true}, take:10});
   return NextResponse.json({
     curated: curated.map(c=>({ ...c, note: "Verified availability/ownership/license — not assumed OSS because visible"})),

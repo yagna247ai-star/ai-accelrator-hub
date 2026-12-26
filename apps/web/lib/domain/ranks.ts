@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { learnerTitle, starsText } from './levelTitles';
 import { courseMembers, loadRankPoints } from './rankPointsDb';
+import { isGuest } from './hackathonGuestCore';
 import { rankBoard, cityScope, stateOf, type RankRow, type Scope } from './ranksCore';
 
 export type Tab = 'city' | 'state' | 'all' | 'cohort';
@@ -58,7 +59,7 @@ export async function ranks(ctx: Ctx, tab: Tab = 'city', levelIds?: string[] | n
 
   const cohortIds = tab === 'cohort' && ctx.cohortId ? new Set(members.filter(m => m.cohortId === ctx.cohortId).map(m => m.userId)) : null;
   const inScope = rows.filter(r => cohortIds ? cohortIds.has(r.userId) : scope.kind === 'all' ? true : scope.kind === 'city' ? r.area?.trim() === scope.name : stateOf(r.area) === scope.name);
-  const board = rankBoard(inScope, ctx.userId, 25);
+  const board = rankBoard(inScope, ctx.userId, 25, { hideOthers: isGuest(ctx) });
   return {
     tab, scope, city: myCity, state: myState, board,
     note: tab === 'city' && myCity && scope.kind !== 'city' ? `${myCity} has fewer than 10 ranked learners, so you are ranked across ${scope.name}.` : null,

@@ -3,7 +3,7 @@
  * MASTER PROMPT §4). Attribute checks (own resource, same tenant, assigned cohort) are done in services.
  * Deny by default: a permission not listed here is not granted.
  */
-export type Role = 'super_admin' | 'tenant_admin' | 'program_mgr' | 'instructor' | 'mentor' | 'reviewer' | 'learner' | 'team_lead' | 'finance' | 'support';
+export type Role = 'super_admin' | 'tenant_admin' | 'program_mgr' | 'instructor' | 'mentor' | 'reviewer' | 'learner' | 'team_lead' | 'finance' | 'support' | 'hackathon_guest';
 
 export type Permission =
   | 'learn:self'            // progress through the journey, submit own evidence
@@ -40,11 +40,13 @@ export const MATRIX: Record<Role, Permission[]> = {
   team_lead: ['learn:self', 'ai:use', 'community:post', 'billing:self', 'cohort:read'],
   finance: ['billing:manage', 'audit:read'],
   support: ['community:moderate', 'review:read', 'members:read', 'audit:read'],
+  // docs/HACKATHON_GUEST_SPEC.md: an outsider who joined only for a hackathon. requireCtx() limits them to the hackathon pages.
+  hackathon_guest: ['learn:self', 'ai:use'],
 };
 
 export const ROLE_LABEL: Record<Role, string> = {
   super_admin: 'Super Admin', tenant_admin: 'Institution Admin', program_mgr: 'Program Manager', instructor: 'Instructor',
-  mentor: 'Cohort Mentor', reviewer: 'Reviewer', learner: 'Learner', team_lead: 'Team Lead', finance: 'Finance & Operations', support: 'Support & Moderation',
+  mentor: 'Cohort Mentor', reviewer: 'Reviewer', learner: 'Learner', team_lead: 'Team Lead', finance: 'Finance & Operations', support: 'Support & Moderation', hackathon_guest: 'Hackathon Guest',
 };
 
 export const isRole = (r: string): r is Role => r in MATRIX;

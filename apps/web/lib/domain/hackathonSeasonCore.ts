@@ -142,12 +142,14 @@ export const weekStates = (s: SeasonSchedule, now: Date) => s.weeks.map(w => ({
  * Open season (HACKATHON_OPEN_SEASON_SPEC AC-2): a published `everyone` season is for every member of the institution.
  */
 export function seasonVisible(
-  season: { tenantId: string; cohortId: string | null; publishedAt: Date | null; audience?: 'cohort' | 'everyone' },
-  viewer: { tenantId: string; cohortIds: string[]; staff: boolean },
+  season: { tenantId: string; cohortId: string | null; publishedAt: Date | null; audience?: 'cohort' | 'everyone'; hackathonId?: string },
+  viewer: { tenantId: string; cohortIds: string[]; staff: boolean; guestOf?: string[] },
 ): boolean {
   if (season.tenantId !== viewer.tenantId) return false;
   if (viewer.staff) return true;
   if (!season.publishedAt) return false;
+  // docs/HACKATHON_GUEST_SPEC.md rule 6: a hackathon guest sees the published seasons of their own hackathons, whatever the audience.
+  if (viewer.guestOf) return !!season.hackathonId && viewer.guestOf.includes(season.hackathonId);
   if (season.audience === 'everyone') return true;
   return !!season.cohortId && viewer.cohortIds.includes(season.cohortId);
 }

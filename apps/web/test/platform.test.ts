@@ -57,7 +57,7 @@ describe('Authorization (RBAC)', () => {
     expect(can('finance', 'learn:self')).toBe(false);
     expect(can('learner', 'audit:read')).toBe(false);
     expect(can('nonsense', 'learn:self')).toBe(false);
-    expect(Object.keys(MATRIX)).toHaveLength(10);
+    expect(Object.keys(MATRIX)).toHaveLength(11); // 10 canonical roles + hackathon_guest (docs/HACKATHON_GUEST_SPEC.md)
   });
   it('blocks a learner from deciding reviews and admins from self-promotion', async () => {
     await expectErr(reviewQueue(learner), 403);

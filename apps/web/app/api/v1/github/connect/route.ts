@@ -2,12 +2,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { route } from '@/lib/server/http';
 import { getCtx, requireCtx } from '@/lib/server/context';
+import { isGuest } from '@/lib/domain/hackathonGuestCore';
 import { connectState, disconnectGithub } from '@/lib/domain/projects';
 import { appUrl } from '@/lib/server/mail';
 
 export async function GET(req: NextRequest) {
   const ctx = await getCtx();
   if (!ctx) return NextResponse.redirect(new URL('/login?next=/showcase', appUrl()));
+  if (ctx && isGuest(ctx)) return NextResponse.json({ error: { code: 'FORBIDDEN', message: 'This page is not part of your hackathon.' } }, { status: 403 }); // docs/HACKATHON_GUEST_SPEC.md rule 2
   const id = process.env.GITHUB_CONNECT_CLIENT_ID;
   if (!id) return NextResponse.redirect(new URL('/showcase/github-guide?connect=unavailable', appUrl()));
   const back = req.nextUrl.searchParams.get('back') || '/showcase';

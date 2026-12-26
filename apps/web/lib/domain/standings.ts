@@ -1,5 +1,6 @@
 /** Area standings for a journey: crowns for the top 3 per area, global ranking, and the final-fight bracket. */
 import { prisma } from '@/lib/prisma';
+import { isGuest } from './hackathonGuestCore';
 import type { Ctx } from '@/lib/server/context';
 import { runBracket } from './points';
 import { courseMembers, loadRankPoints } from './rankPointsDb';
@@ -29,11 +30,12 @@ export async function areaStandings(ctx: Ctx, levelCode?: string, journeyId?: st
     prisma.userSetting.findMany({ where: { tenantId: ctx.tenantId, userId: { in: ids } } }),
   ]);
 
+  const hideOthers = isGuest(ctx); // docs/HACKATHON_GUEST_SPEC.md rule 14: a guest sees nobody else's name
   const priv = new Set(settings.filter(s => s.leaderboardVisibility === 'private' || s.ageBand === 'minor').map(s => s.userId));
   const finalBy = new Map(finals.map(s => [s.userId, s._sum.amount || 0]));
 
   const rows: StandingRow[] = members
-    .map(m => ({ userId: m.userId, name: m.user.name, area: m.user.area, xp: pts.get(m.userId)?.points || 0, private: priv.has(m.userId), reachedAt: pts.get(m.userId)?.reachedAt }))
+    .map(m => ({ userId: m.userId, name: m.user.name, area: m.user.area, xp: pts.get(m.userId)?.points || 0, private: priv.has(m.userId) || (hideOthers && m.userId !== ctx.userId), reachedAt: pts.get(m.userId)?.reachedAt }))
     .sort((a, b) => compareRanked({ userId: a.userId, name: a.name || '', points: a.xp, reachedAt: a.reachedAt }, { userId: b.userId, name: b.name || '', points: b.xp, reachedAt: b.reachedAt }));
   const board = areaBoard(toEntries(rows, ctx.userId));
 

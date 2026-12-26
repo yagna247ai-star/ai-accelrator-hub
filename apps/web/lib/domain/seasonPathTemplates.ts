@@ -56,7 +56,7 @@ const SLN_DA: SeasonPathInput = {
             ] },
             { name: 'Points', cards: [
               { title: 'You earn points for real work', body: 'Activities give a few points when you finish them. The build task gives the most, after review.' },
-              { title: 'Points go to your ranks', body: 'Your points count in your course ranks, so steady work each week matters more than one big push.' },
+              { title: 'Points go to your ranks', body: 'Your points from Level 1 on count in this hackathon\'s ranks, so steady work each week matters more than one big push.' },
             ] },
             { name: 'Demo Day', cards: [
               { title: 'Show what you built', body: 'After the last Level you show your work in five minutes: the question, what you did, what you found.' },

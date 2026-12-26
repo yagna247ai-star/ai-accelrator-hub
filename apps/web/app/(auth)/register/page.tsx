@@ -79,8 +79,15 @@ export default function RegisterPage() {
 
   // A batch link opens sign-up with its code filled in (docs/INSTITUTION_SETUP_WORKFLOW_SPEC.md §6).
   const [inviteToken, setInviteToken] = useState('');
+  // A hackathon join link (docs/HACKATHON_GUEST_SPEC.md rule 11): no course to choose; the account joins that hackathon only.
+  const [hack, setHack] = useState<{ code: string; title: string; institution: string } | null>(null);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search); const c = cleanJoinCode(q.get('code'));
+    const hc = (q.get('hackathon') || '').trim();
+    if (hc) api<{ title: string; institution: string }>(`/api/v1/hackathons/join?code=${encodeURIComponent(hc)}`, { method: 'GET' })
+      .then(r => setHack({ code: hc, title: r.title, institution: r.institution }))
+      .catch(() => setMsg('This join link does not work. Ask the organiser for a new one.'));
+    if (!hc && q.get('guest') === '1' && q.get('invite')) setHack({ code: '', title: q.get('ht') || 'the hackathon', institution: q.get('hi') || '' }); // a guest invitation
     if (c) { setF(p => ({ ...p, inviteCode: c })); setJourneyCode(c); }
     const inv = q.get('invite'); if (inv) { setInviteToken(inv); const em = q.get('email'); if (em) setF(p => ({ ...p, email: em })); } // from an invitation email
   }, []);
@@ -106,22 +113,23 @@ export default function RegisterPage() {
     e.preventDefault();
     if (busy) return;
     setMsg('');
-    if (state === 'loading') { setMsg('The courses are still loading. Please wait a moment.'); return; }
-    if (state === 'error') { setMsg('We could not load the courses. Press Try again, then create your account.'); focusFirst({ journeySlug: 'x' }); return; }
+    if (!hack && state === 'loading') { setMsg('The courses are still loading. Please wait a moment.'); return; }
+    if (!hack && state === 'error') { setMsg('We could not load the courses. Press Try again, then create your account.'); focusFirst({ journeySlug: 'x' }); return; }
     const local = validate(f);
     const open = courses ?? [];
-    const problem = courseError(open, f.journeySlug, f.trackAck, domainKey);
+    const problem = hack ? null : courseError(open, f.journeySlug, f.trackAck, domainKey);
     if (problem) local[/rules for the Critical/.test(problem) ? 'trackAck' : 'journeySlug'] = problem;
     if (Object.keys(local).length) { setErrors(local); setMsg('Please fix the highlighted fields.'); focusFirst(local); return; }
     setErrors({}); setBusy(true);
     try {
-      await api('/api/v1/register', {
+      const r = await api<{ next?: string | null }>('/api/v1/register', {
         body: {
           name: f.name.trim(), email: f.email.trim(), password: f.password, birthYear: Number(f.birthYear),
-          inviteCode: f.inviteCode.trim(), guardianEmail: minor ? f.guardianEmail.trim() : '', journeySlug: f.journeySlug, acceptTerms: f.acceptTerms, trackAck: f.trackAck, inviteToken: inviteToken || undefined, confirmNewAccount: dupOk || undefined,
+          inviteCode: hack ? '' : f.inviteCode.trim(), guardianEmail: minor ? f.guardianEmail.trim() : '', journeySlug: hack ? '' : f.journeySlug, acceptTerms: f.acceptTerms, trackAck: f.trackAck, inviteToken: inviteToken || undefined, confirmNewAccount: dupOk || undefined,
+          hackathonCode: hack?.code || undefined,
         },
       });
-      router.push(`/login?registered=1&email=${encodeURIComponent(f.email.trim())}`);
+      router.push(`/login?registered=1&email=${encodeURIComponent(f.email.trim())}${r?.next ? `&next=${encodeURIComponent(r.next)}` : ''}`);
     } catch (err) {
       const a = err instanceof ApiError ? err : new ApiError(0, 'UNKNOWN', 'Something went wrong. Please try again.');
       const fe = (a.details || {}) as Partial<Record<Key, string>>;
@@ -150,7 +158,8 @@ export default function RegisterPage() {
     <AuthCard wide title={t('Create your account')} subtitle="Free to start. Choose your course, then tell us about you. Level 1 opens immediately.">
       <form ref={formRef} className="reg-grid" onSubmit={submit} noValidate aria-busy={busy}>
         <section className="stack gap-16" aria-labelledby="reg-s1">
-          <h2 className="reg-step" id="reg-s1"><span className="reg-n" aria-hidden="true">1</span><Tr>Your course</Tr></h2>
+          <h2 className="reg-step" id="reg-s1"><span className="reg-n" aria-hidden="true">1</span>{hack ? <Tr>Your hackathon</Tr> : <Tr>Your course</Tr>}</h2>
+          {hack ? <p className="course-note" role="status" style={{ margin: 0 }}><Tr>You are joining the hackathon</Tr> <b><Tv v={hack.title} /></b> {hack.institution ? <><Tr>at</Tr> <b><Tv v={hack.institution} /></b></> : null}. <Tr>You will see only this hackathon.</Tr></p> : <>
           <div onBlur={() => { const c = f.inviteCode.trim(); if (c !== journeyCode && (c === '' || c.length >= 4)) setJourneyCode(c); }}>
             {field('inviteCode', 'Institution code', { required: false, ac: 'off', hint: 'AIHUB joins AI Accelerator Hub. If your skill centre, college or company gave you a code (e.g. SLNHRD) or a batch invite code, type it instead. An admin can move you later.' })}
             {codeErr ? <p className="small" role="alert" style={{ color: 'var(--danger, #b42318)', margin: '4px 0 0' }}><Tv v={codeErr} /></p>
@@ -178,6 +187,7 @@ export default function RegisterPage() {
               <p className="field-hint" style={{ margin: 0 }}>{domainKey ? <Tr>Your track can change until Module 1 is complete; your points are always kept.</Tr> : <Tr>You can ask an admin to switch you later; your progress is kept.</Tr>}</p>
             </>
           )}
+          </>}
         </section>
 
         <section className="stack gap-16" aria-labelledby="reg-s2">

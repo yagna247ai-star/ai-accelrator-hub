@@ -23,11 +23,12 @@ async function main() {
     { code: 'team_lead', name: 'Team Lead', description: 'View team progress, approve team submissions' },
     { code: 'finance', name: 'Finance', description: 'Invoices, refunds, Razorpay reconciliation, GST' },
     { code: 'support', name: 'Support/Moderator', description: 'Tickets, moderation, audited impersonation' },
+    { code: 'hackathon_guest', name: 'Hackathon Guest', description: 'Outsider who joined only for a hackathon (docs/HACKATHON_GUEST_SPEC.md)' },
   ];
   for (const r of roles) {
     await prisma.role.upsert({ where: { code: r.code }, update: {}, create: r });
   }
-  console.log('✓ Roles (10)');
+  console.log(`✓ Roles (${roles.length})`);
 
   // ── Tenant (demo) ──
   const tenant = await prisma.tenant.upsert({

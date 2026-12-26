@@ -39,7 +39,7 @@ async function Hackathons() {
             <td>{h.status}</td>
             <td>{seasonLabel(h.id)}</td>
             <td>{h.entries}</td>
-            <td style={{ whiteSpace: 'nowrap' }}><Link className="link" href={`/hackathons/${h.slug}`} target="_blank">Preview as learner →</Link><br /><Link className="link" href={`/admin/hackathons/${h.id}/season`}>Season →</Link></td>
+            <td style={{ whiteSpace: 'nowrap' }}><Link className="link" href={`/hackathons/${h.slug}`} target="_blank">Preview as learner →</Link><br /><Link className="link" href={`/admin/hackathons/${h.id}/season`}>Season →</Link><br /><Link className="link" href={`/admin/hackathons/${h.id}/guests`}>Guests →</Link><br /><Link className="link" href={`/admin/hackathons/${h.id}/analytics`}>Analytics →</Link></td>
           </tr>)}</tbody>
         </table></div>}
       </section>

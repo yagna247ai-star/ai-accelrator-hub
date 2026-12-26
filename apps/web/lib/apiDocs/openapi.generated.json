@@ -6055,6 +6055,53 @@
     }
    }
   },
+  "/api/v1/hackathons/{id}/analytics": {
+   "get": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "get_v1_hackathons_id_analytics",
+    "summary": "GET hackathons/{id}/analytics",
+    "description": "**Who may call it:** Signed in (any role). The service may check more (own record, same institution).\n\nSource: `apps/web/app/api/v1/hackathons/[id]/analytics/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-rate-limit": {
+     "name": "hackathon-analytics",
+     "max": 60,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   }
+  },
   "/api/v1/hackathons/{id}/builder/publish": {
    "post": {
     "tags": [
@@ -6346,6 +6393,148 @@
         },
         "required": [
          "placements"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/hackathons/{id}/guests": {
+   "get": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "get_v1_hackathons_id_guests",
+    "summary": "GET hackathons/{id}/guests",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/hackathons/[id]/guests/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "cohort:manage",
+    "x-rate-limit": {
+     "name": "hackathon-guests",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "post_v1_hackathons_id_guests",
+    "summary": "POST hackathons/{id}/guests",
+    "description": "**Who may call it:** Signed in, with the `cohort:manage` permission.\n\nSource: `apps/web/app/api/v1/hackathons/[id]/guests/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "cohort:manage",
+    "x-rate-limit": {
+     "name": "hackathon-guests",
+     "max": 30,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "oneOf": [
+         {
+          "type": "object",
+          "properties": {
+           "action": {
+            "type": "string",
+            "enum": [
+             "link_on",
+             "link_new",
+             "link_off"
+            ]
+           }
+          },
+          "required": [
+           "action"
+          ]
+         },
+         {
+          "type": "object",
+          "properties": {
+           "action": {
+            "type": "string",
+            "const": "invite"
+           },
+           "email": {
+            "type": "string",
+            "maxLength": 254
+           },
+           "name": {
+            "type": "string",
+            "maxLength": 100
+           }
+          },
+          "required": [
+           "action",
+           "email"
+          ]
+         }
         ]
        }
       }
@@ -7604,6 +7793,79 @@
         },
         "required": [
          "name"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/hackathons/join": {
+   "get": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "get_v1_hackathons_join",
+    "summary": "GET hackathons/join",
+    "description": "**Who may call it:** Public.\n\nSource: `apps/web/app/api/v1/hackathons/join/route.ts`",
+    "security": [],
+    "x-rate-limit": {
+     "name": "hackathon-join",
+     "max": 10,
+     "windowMs": 15
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "hackathons"
+    ],
+    "operationId": "post_v1_hackathons_join",
+    "summary": "POST hackathons/join",
+    "description": "**Who may call it:** Public.\n\nSource: `apps/web/app/api/v1/hackathons/join/route.ts`",
+    "security": [],
+    "x-rate-limit": {
+     "name": "hackathon-join",
+     "max": 10,
+     "windowMs": 15
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "code": {
+          "type": "string",
+          "maxLength": 40
+         }
+        },
+        "required": [
+         "code"
         ]
        }
       }
@@ -11335,6 +11597,18 @@
            {
             "type": "string",
             "maxLength": 80
+           },
+           {
+            "type": "string",
+            "const": ""
+           }
+          ]
+         },
+         "hackathonCode": {
+          "anyOf": [
+           {
+            "type": "string",
+            "maxLength": 40
            },
            {
             "type": "string",

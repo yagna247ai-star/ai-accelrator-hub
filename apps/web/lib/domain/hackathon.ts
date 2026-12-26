@@ -4,6 +4,7 @@
  * Judges decide winners; peers give structured feedback that never decides (§12, §27).
  * XP is server-side only, idempotent per entry/member.
  */
+import { isGuest, guestScope } from './hackathonGuestCore';
 import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
 import { hasPerm } from '@/lib/server/context';
@@ -18,8 +19,8 @@ export const STATUSES = ['draft', 'open', 'building', 'submit', 'review', 'close
 type Status = (typeof STATUSES)[number];
 const PEER_DIMS = ['problem', 'build', 'teamwork'] as const;
 
-async function hackathonOrThrow(tenantId: string, id: string) {
-  const h = await prisma.hackathon.findFirst({ where: { id, tenantId }, include: { entries: { include: { team: { include: { members: true } }, peer: true } } } });
+async function hackathonOrThrow(tenantId: string, id: string, scope: ReturnType<typeof guestScope> = {}) {
+  const h = await prisma.hackathon.findFirst({ where: { id, tenantId, ...scope }, include: { entries: { include: { team: { include: { members: true } }, peer: true } } } });
   if (!h) throw notFound('Hackathon not found.');
   return h;
 }
@@ -31,6 +32,7 @@ async function myTeams(tenantId: string, userId: string, hackathonId: string) {
 
 async function assertCohortScope(ctx: Ctx, cohortId: string | null) {
   if (!cohortId) return;
+  if (isGuest(ctx)) return; // docs/HACKATHON_GUEST_SPEC.md rule 7: guests reach only their own hackathons (guestScope), cohort or not
   const m = await prisma.membership.findFirst({ where: { userId: ctx.userId, tenantId: ctx.tenantId, cohortId, status: 'active' } });
   if (!m) throw forbidden('This hackathon is limited to its cohort.');
 }
@@ -56,7 +58,7 @@ export async function createHackathon(ctx: Ctx, input: { slug: string; title: st
 export async function setHackathonStatus(ctx: Ctx, id: string, status: Status) {
   if (!hasPerm(ctx, 'cohort:manage')) throw forbidden();
   if (!STATUSES.includes(status)) throw badRequest('Unknown status.');
-  const h = await hackathonOrThrow(ctx.tenantId, id);
+  const h = await hackathonOrThrow(ctx.tenantId, id, guestScope(ctx));
   if (STATUSES.indexOf(status) <= STATUSES.indexOf(h.status as Status)) throw conflict(`Hackathon is already ${h.status}; statuses only move forward.`);
   await prisma.hackathon.update({ where: { id }, data: { status } });
   await audit(prisma, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: `hackathon.${status}`, resourceType: 'Hackathon', resourceId: id });
@@ -65,14 +67,14 @@ export async function setHackathonStatus(ctx: Ctx, id: string, status: Status) {
 }
 
 export async function listHackathons(ctx: Ctx) {
-  const hs = await prisma.hackathon.findMany({ where: { tenantId: ctx.tenantId }, orderBy: { createdAt: 'desc' }, include: { _count: { select: { entries: true } } } });
+  const hs = await prisma.hackathon.findMany({ where: { tenantId: ctx.tenantId, ...guestScope(ctx) }, orderBy: { createdAt: 'desc' }, include: { _count: { select: { entries: true } } } });
   return hs.map(h => ({ id: h.id, slug: h.slug, title: h.title, status: h.status, entries: h._count.entries, submitDueAt: h.submitDueAt }));
 }
 
 export async function createTeam(ctx: Ctx, hackathonId: string, name: string) {
   if (!hasPerm(ctx, 'learn:self')) throw forbidden();
   await assertChildAllowed(ctx.tenantId, ctx.userId, 'hackathon_team');
-  const h = await hackathonOrThrow(ctx.tenantId, hackathonId);
+  const h = await hackathonOrThrow(ctx.tenantId, hackathonId, guestScope(ctx));
   if (!['open', 'building', 'submit'].includes(h.status)) throw conflict(`Teams can only form while the hackathon is open (now: ${h.status}).`);
   await assertCohortScope(ctx, h.cohortId);
   const clean = name.trim();
@@ -95,7 +97,7 @@ export async function createTeam(ctx: Ctx, hackathonId: string, name: string) {
 export async function joinTeam(ctx: Ctx, hackathonId: string, teamId: string) {
   if (!hasPerm(ctx, 'learn:self')) throw forbidden();
   await assertChildAllowed(ctx.tenantId, ctx.userId, 'hackathon_team');
-  const h = await hackathonOrThrow(ctx.tenantId, hackathonId);
+  const h = await hackathonOrThrow(ctx.tenantId, hackathonId, guestScope(ctx));
   if (!['open', 'building', 'submit'].includes(h.status)) throw conflict(`Joining is closed (now: ${h.status}).`);
   await assertCohortScope(ctx, h.cohortId);
   if ((await myTeams(ctx.tenantId, ctx.userId, hackathonId)).length > 0) throw conflict('You are already on a team in this hackathon.');
@@ -111,7 +113,7 @@ export async function joinTeam(ctx: Ctx, hackathonId: string, teamId: string) {
 
 export async function submitEntry(ctx: Ctx, hackathonId: string, input: { title: string; repoUrl: string; deployedUrl?: string; reflectionMd: string }) {
   if (!hasPerm(ctx, 'learn:self')) throw forbidden();
-  const h = await hackathonOrThrow(ctx.tenantId, hackathonId);
+  const h = await hackathonOrThrow(ctx.tenantId, hackathonId, guestScope(ctx));
   if (h.status !== 'submit') throw conflict('Submissions are only open in the submit window.');
   const mine = await myTeams(ctx.tenantId, ctx.userId, hackathonId);
   if (mine.length === 0) throw forbidden('Join a team before submitting.');
@@ -148,7 +150,7 @@ export async function assignPeerReviews(tenantId: string, hackathonId: string) {
 }
 
 export async function peerTasks(ctx: Ctx, hackathonId: string) {
-  const h = await hackathonOrThrow(ctx.tenantId, hackathonId);
+  const h = await hackathonOrThrow(ctx.tenantId, hackathonId, guestScope(ctx));
   const tasks = await prisma.peerReview.findMany({ where: { reviewerId: ctx.userId, entry: { hackathonId } }, include: { entry: { include: { team: true } } } });
   return tasks.map(t => ({ entryId: t.entryId, team: t.entry.team.name, title: t.entry.title, repoUrl: t.entry.repoUrl, deployedUrl: t.entry.deployedUrl, reflection: t.entry.reflectionMd, done: t.comment !== null, hackathonStatus: h.status }));
 }
@@ -169,7 +171,7 @@ export async function submitPeerReview(ctx: Ctx, entryId: string, scores: Record
 }
 
 export async function hackathonBoard(ctx: Ctx, hackathonId: string) {
-  const h = await hackathonOrThrow(ctx.tenantId, hackathonId);
+  const h = await hackathonOrThrow(ctx.tenantId, hackathonId, guestScope(ctx));
   const judge = hasPerm(ctx, 'review:decide');
   const mine = new Set((await myTeams(ctx.tenantId, ctx.userId, hackathonId)).map(t => t.id));
   const reveal = h.status === 'closed' || judge;
@@ -187,7 +189,7 @@ export async function hackathonBoard(ctx: Ctx, hackathonId: string) {
 }
 
 export async function hackathonDetail(ctx: Ctx, slug: string) {
-  const h = await prisma.hackathon.findFirst({ where: { slug, tenantId: ctx.tenantId } });
+  const h = await prisma.hackathon.findFirst({ where: { slug, tenantId: ctx.tenantId, ...guestScope(ctx) } });
   if (!h) throw notFound('Hackathon not found.');
   const [board, mine, tasks] = await Promise.all([hackathonBoard(ctx, h.id), myTeams(ctx.tenantId, ctx.userId, h.id), peerTasks(ctx, h.id)]);
   return { board, myTeam: mine[0] ? { id: mine[0].id, name: mine[0].name, role: mine[0].members.find(m => m.userId === ctx.userId)?.role, members: mine[0].members.length, entry: mine[0].entries[0] ? { state: mine[0].entries[0].state, title: mine[0].entries[0].title } : null } : null, peerTasks: tasks, canManage: hasPerm(ctx, 'cohort:manage'), canJudge: hasPerm(ctx, 'review:decide') };
@@ -195,7 +197,7 @@ export async function hackathonDetail(ctx: Ctx, slug: string) {
 
 export async function decideHackathon(ctx: Ctx, hackathonId: string, placements: { entryId: string; place: number }[], note?: string) {
   if (!hasPerm(ctx, 'review:decide')) throw forbidden();
-  const h = await hackathonOrThrow(ctx.tenantId, hackathonId);
+  const h = await hackathonOrThrow(ctx.tenantId, hackathonId, guestScope(ctx));
   if (h.status !== 'review') throw conflict('Decisions happen in the review window.');
   const submitted = h.entries.filter(e => e.state === 'submitted');
   if (submitted.length === 0) throw badRequest('Nothing submitted to judge.');
@@ -227,7 +229,7 @@ export async function decideHackathon(ctx: Ctx, hackathonId: string, placements:
 /** Give a hackathon one cohort so it can run a season (HACKATHON_SEASON_TEMPLATE_SPEC §3.6). Refused once a season exists, because a season belongs to its cohort. */
 export async function setHackathonCohort(ctx: Ctx, id: string, cohortId: string) {
   if (!hasPerm(ctx, 'cohort:manage')) throw forbidden();
-  const h = await prisma.hackathon.findFirst({ where: { id, tenantId: ctx.tenantId }, include: { season: { select: { id: true } } } });
+  const h = await prisma.hackathon.findFirst({ where: { id, tenantId: ctx.tenantId, ...guestScope(ctx) }, include: { season: { select: { id: true } } } });
   if (!h) throw notFound('Hackathon not found.');
   if (h.season) throw conflict('This hackathon already has a season, so its cohort cannot change. Create a new hackathon for another cohort.');
   const c = await prisma.cohort.findFirst({ where: { id: cohortId, tenantId: ctx.tenantId }, select: { id: true, name: true } });

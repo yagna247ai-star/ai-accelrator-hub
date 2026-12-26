@@ -45,12 +45,13 @@ export type RankEntry = { rank: number; userId: string; name: string; area: stri
 const order = <T extends { userId: string; realName: string }>(rows: T[], pts: (r: T) => number, at: (r: T) => Date | null | undefined) =>
   rows.slice().sort((a, b) => compareRanked({ userId: a.userId, name: a.realName, points: pts(a), reachedAt: at(a) }, { userId: b.userId, name: b.realName, points: pts(b), reachedAt: at(b) }));
 
-export function rankBoard(rows: RankRow[], viewerId: string, take = 25) {
+/** `hideOthers`: a hackathon guest viewer sees nobody else's name or photo (docs/HACKATHON_GUEST_SPEC.md rule 14). */
+export function rankBoard(rows: RankRow[], viewerId: string, take = 25, opts: { hideOthers?: boolean } = {}) {
   const named = rows.filter(r => r.xp > 0).map(r => ({
     ...r,
     realName: r.name || '',
-    name: r.userId === viewerId ? (r.name || 'You') : r.private ? 'Anonymous learner' : (r.name || 'Learner'),
-    avatarUrl: r.private && r.userId !== viewerId ? null : r.avatarUrl,
+    name: r.userId === viewerId ? (r.name || 'You') : r.private || opts.hideOthers ? 'Anonymous learner' : (r.name || 'Learner'),
+    avatarUrl: (r.private || opts.hideOthers) && r.userId !== viewerId ? null : r.avatarUrl,
   }));
   const now = order(named, r => r.xp, r => r.reachedAt);
   const prevRank = new Map(order(named, r => r.prevXp, r => r.prevReachedAt).map((r, i) => [r.userId, i + 1]));

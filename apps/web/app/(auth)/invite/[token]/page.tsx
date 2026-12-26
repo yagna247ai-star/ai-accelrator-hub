@@ -9,5 +9,5 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
   const { token } = await params;
   const [inv, session] = await Promise.all([describeInvitation(token), auth()]);
   if (!inv) return <InviteAccept missing token={token} institution="" code={null} role="" email="" problem={null} signedInAs={null} />;
-  return <InviteAccept token={token} institution={inv.institution} code={inv.code} role={inv.role} email={inv.email} problem={inv.problem} signedInAs={session?.user ? (session.user.email ?? 'you') : null} />;
+  return <InviteAccept token={token} institution={inv.institution} code={inv.code} role={inv.role} email={inv.email} problem={inv.problem} hackathon={inv.hackathon} signedInAs={session?.user ? (session.user.email ?? 'you') : null} />;
 }
