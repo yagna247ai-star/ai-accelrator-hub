@@ -24,7 +24,7 @@ Everyone who signs in has a **role**. Your role decides which menu items you see
 | Role | Who they are | What they can do |
 | --- | --- | --- |
 | Learner | A student learning data analytics | Follow a journey, do steps, earn points, ask AI coaches, join hackathons, publish to the showcase |
-| Team Lead | A learner who leads a hackathon team | Everything a learner can do, plus manage their team |
+| Team Lead | A learner who helps lead a group | Everything a learner can do, plus see their group |
 | Reviewer | A person who checks proof | Score submitted proof against a fixed checklist (a rubric) |
 | Instructor | A teacher | Review work, see class progress, write and check lesson content |
 | Cohort Mentor | A guide for a group of learners | Review work, answer help requests, moderate the feed and showcase |
@@ -182,7 +182,7 @@ Only people from your own institution can see these pages.
 4. Your own project has a **Remove** button. Other people's projects have a **Report** button.
 5. Moderators can **feature** a great project (a star at the top), **hide** one with a reason (only the author still sees it, with the reason) or **remove** it with a reason.
 
-**Hackathons**: team competitions with a deadline. Form or join a team, submit your entry, and review other teams' work (peer review). Judges decide the winners.
+**Hackathons**: competitions with a deadline. You build and submit your own project, and review other learners' projects (peer review). Judges decide the winners.
 
 **Open-source Library**: free, checked learning resources and code projects to explore, each with its licence and difficulty.
 

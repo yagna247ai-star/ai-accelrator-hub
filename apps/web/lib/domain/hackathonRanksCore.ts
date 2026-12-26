@@ -9,7 +9,7 @@ export type HackathonSource = { hackathonId: string; seasonId: string | null; en
 export type HackathonPoints = { points: number; reachedAt: Date; topLevel: number | null };
 
 /**
- * What a ledger row earned in this hackathon: a Level's activity, the team entry (submitted or won), or null when the row is not
+ * What a ledger row earned in this hackathon: a Level's activity, the person's project (submitted or won), or null when the row is not
  * for this hackathon. The person is read from the row and not from the key, because merged accounts keep their old keys.
  */
 export function rowSource(key: string, s: HackathonSource): { week: number } | 'entry' | null {

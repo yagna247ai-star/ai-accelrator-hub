@@ -4,14 +4,13 @@ import { useRouter } from 'next/navigation';
 
 type CohortOpt = { id: string; name: string };
 
-/** Builder for a hackathon: title, brief, team size and the cohort it belongs to. */
+/** Builder for a hackathon: title, brief and the cohort it belongs to. */
 export function HackathonBuilder({ cohorts }: { cohorts: CohortOpt[] }) {
   const router = useRouter();
   const [slug, setSlug] = useState('');
   const [title, setTitle] = useState('');
   const [briefMd, setBriefMd] = useState('');
   const [cohortId, setCohortId] = useState('');
-  const [maxTeamSize, setMaxTeamSize] = useState(4);
   const [rubricCode, setRubricCode] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState(false);
@@ -23,11 +22,11 @@ export function HackathonBuilder({ cohorts }: { cohorts: CohortOpt[] }) {
     try {
       const r = await fetch('/api/v1/hackathons', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ slug, title, briefMd: briefMd || undefined, cohortId: cohortId || undefined, maxTeamSize, rubricCode: rubricCode || undefined }),
+        body: JSON.stringify({ slug, title, briefMd: briefMd || undefined, cohortId: cohortId || undefined, rubricCode: rubricCode || undefined }),
       });
       const j = await r.json();
       if (!r.ok) { setErr(true); setMsg(j?.error?.message || 'Could not create the hackathon.'); return; }
-      setMsg(`Created "${title}" as a draft. It is in the list above: use Season → to apply a template, or Preview as learner →.`);
+      setMsg(`Created "${title}" as a draft. It is in the list above: use Season → to apply a template, or Preview and run → to open it.`);
       router.refresh(); // show the new hackathon in the list straight away
       setSlug(''); setTitle(''); setBriefMd('');
     } catch {
@@ -46,7 +45,7 @@ export function HackathonBuilder({ cohorts }: { cohorts: CohortOpt[] }) {
         <input className="input" value={slug} onChange={e => setSlug(e.target.value.toLowerCase())} maxLength={40} required />
         <span className="muted xs">3–40 lowercase letters, numbers or dashes.</span>
       </label>
-      <label className="stack gap-4"><span className="bold">Brief (what teams build)</span>
+      <label className="stack gap-4"><span className="bold">Brief (what each learner builds)</span>
         <textarea className="input" value={briefMd} onChange={e => setBriefMd(e.target.value)} rows={6} maxLength={20000} />
       </label>
       <div className="row gap-12 wrap">
@@ -55,9 +54,6 @@ export function HackathonBuilder({ cohorts }: { cohorts: CohortOpt[] }) {
             <option value="">All cohorts in this institution</option>
             {cohorts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-        </label>
-        <label className="stack gap-4"><span className="bold">Max team size</span>
-          <input className="input" type="number" min={1} max={8} value={maxTeamSize} onChange={e => setMaxTeamSize(Number(e.target.value))} style={{ width: 110 }} />
         </label>
         <label className="stack gap-4"><span className="bold">Rubric code (optional)</span>
           <input className="input" value={rubricCode} onChange={e => setRubricCode(e.target.value)} maxLength={40} />

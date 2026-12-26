@@ -32,14 +32,14 @@ async function Hackathons() {
         <h2 className="h3" id="hl">Hackathons ({hs.length})</h2>
         {hs.length === 0 && <p className="muted small">None yet.</p>}
         {hs.length > 0 && <div style={{ overflowX: 'auto' }}><table className="table small">
-          <thead><tr><th>Hackathon</th><th>Cohort</th><th>Status</th><th>Season</th><th>Entries</th><th>Open</th></tr></thead>
+          <thead><tr><th>Hackathon</th><th>Cohort</th><th>Status</th><th>Season</th><th>Projects</th><th>Open</th></tr></thead>
           <tbody>{hs.map(h => <tr key={h.id}>
             <td><span className="bold">{h.title}</span><br /><span className="muted xs">/{h.slug}</span></td>
             <td>{extra.get(h.id)?.cohort?.name ?? 'All cohorts'}</td>
             <td>{h.status}</td>
             <td>{seasonLabel(h.id)}</td>
             <td>{h.entries}</td>
-            <td style={{ whiteSpace: 'nowrap' }}><Link className="link" href={`/hackathons/${h.slug}`} target="_blank">Preview as learner →</Link><br /><Link className="link" href={`/admin/hackathons/${h.id}/season`}>Season →</Link><br /><Link className="link" href={`/admin/hackathons/${h.id}/guests`}>Guests →</Link><br /><Link className="link" href={`/admin/hackathons/${h.id}/analytics`}>Analytics →</Link></td>
+            <td style={{ whiteSpace: 'nowrap' }}><Link className="link" href={`/hackathons/${h.slug}`} target="_blank">Preview and run →</Link><br /><Link className="link" href={`/admin/hackathons/${h.id}/season`}>Season →</Link><br /><Link className="link" href={`/admin/hackathons/${h.id}/guests`}>Guests →</Link><br /><Link className="link" href={`/admin/hackathons/${h.id}/analytics`}>Analytics →</Link></td>
           </tr>)}</tbody>
         </table></div>}
       </section>

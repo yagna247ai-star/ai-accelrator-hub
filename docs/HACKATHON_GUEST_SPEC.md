@@ -34,7 +34,7 @@ A new role, **Hackathon Guest** (`hackathon_guest`). A guest is a member of the 
 4. **Menu.** A guest's menu is exactly: Hackathons, Ranks, Help, Settings. No XP, streak, crown or course badge in the top bar.
 5. **Which hackathons.** A guest sees only hackathons in their guest list. The list, the hackathon page, the season, the path, its activities, teams and submit all treat any other hackathon as not found.
 6. **Season visibility.** For a guest, a season is visible when it is published and its hackathon is in their guest list, whatever its audience (`cohort` or `everyone`). Drafts stay hidden. Rules for everyone else do not change.
-7. **Cohort scope.** A hackathon tied to a cohort lets its guests form and join teams even though they are not in the cohort.
+7. **Cohort scope.** A hackathon tied to a cohort lets its guests submit a project (docs/HACKATHON_INDIVIDUAL_SPEC.md) even though they are not in the cohort.
 8. **Join link.** Staff with `cohort:manage` turn the link on (a random 24-character code), make a new one (the old link stops working), or turn it off. People who already joined stay. The link is `/join/hackathon/<code>`.
 9. **Join page.** Open to anyone. It shows the hackathon title and the institution's name, and nothing else. Unknown or turned-off codes show "This join link does not work. Ask the organiser for a new one." Signed out: **Create an account** (to `/register?hackathon=<code>`) and **Sign in** (back to this page). Signed in: **Join this hackathon**.
 10. **Joining when signed in** (`POST /api/v1/hackathons/join`):

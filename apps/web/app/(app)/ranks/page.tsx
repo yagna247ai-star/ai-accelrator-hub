@@ -46,7 +46,7 @@ async function Ranks({ searchParams }: { searchParams: Promise<{ tab?: string; l
         <Link href={`/ranks?hackathon=${hack.slug}`} aria-current={!level ? 'page' : undefined}><Tr>All levels</Tr></Link>
         {hack.levels.map(l => <Link key={l.week} href={`/ranks?hackathon=${hack.slug}&level=${l.week}`} aria-current={l.week === level?.week ? 'page' : undefined}>L{l.week}</Link>)}
       </nav>}
-      <p className="muted xs" style={{ margin: '6px 0 12px' }}><Tr>Ranks for</Tr> <b><Tv v={hack.title} /></b> <Tr>in</Tr> <Tv v={ctx.tenantName} />. <Tr>Points come from this hackathon’s activities and team entry. Week 0 is not counted, and reviewed course tasks count in your course ranks.</Tr></p>
+      <p className="muted xs" style={{ margin: '6px 0 12px' }}><Tr>Ranks for</Tr> <b><Tv v={hack.title} /></b> <Tr>in</Tr> <Tv v={ctx.tenantName} />. <Tr>Points come from this hackathon’s activities and your own project. Week 0 is not counted, and reviewed course tasks count in your course ranks.</Tr></p>
       <RankBoardView board={board} where={hack.title} whole myName={ctx.name || 'You'} note={null} foot={<Link className="link bold" href={`/hackathons/${hack.slug}`}><Tr>Open the hackathon</Tr></Link>} />
     </div>);
   }

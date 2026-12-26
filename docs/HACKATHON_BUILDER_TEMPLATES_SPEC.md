@@ -1,5 +1,7 @@
 # Hackathon Builder with templates, and the first one: "Data in Every Shape" for SLN
 
+> **Changed 2026-12-26:** hackathons are individual. Every team rule below (team size, team points, AC-5, AC-11, AC-12) is replaced by `docs/HACKATHON_INDIVIDUAL_SPEC.md`.
+
 | | |
 |---|---|
 | Status | Design v0.2, 2026-12-01. **Nothing is built.** All nine owner decisions are recorded in section 12; the build plan can be written next. |

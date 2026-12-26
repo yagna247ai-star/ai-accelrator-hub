@@ -6365,7 +6365,7 @@
         "type": "object",
         "properties": {
          "placements": {
-          "maxItems": 50,
+          "maxItems": 100,
           "type": "array",
           "items": {
            "type": "object",
@@ -6603,7 +6603,7 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
            },
-           "teamwork": {
+           "reflection": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
@@ -6612,7 +6612,7 @@
           "required": [
            "problem",
            "build",
-           "teamwork"
+           "reflection"
           ]
          },
          "comment": {
@@ -7778,25 +7778,6 @@
      "403": {
       "description": "Signed in without permission."
      }
-    },
-    "requestBody": {
-     "required": true,
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object",
-        "properties": {
-         "name": {
-          "type": "string",
-          "maxLength": 40
-         }
-        },
-        "required": [
-         "name"
-        ]
-       }
-      }
-     }
     }
    }
   },
@@ -7953,11 +7934,6 @@
          "cohortId": {
           "type": "string",
           "maxLength": 40
-         },
-         "maxTeamSize": {
-          "type": "integer",
-          "minimum": -9007199254740991,
-          "maximum": 9007199254740991
          },
          "rubricCode": {
           "type": "string",

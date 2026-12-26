@@ -33,7 +33,7 @@ describe('AC-2: Week 0 and the Level filter', () => {
     expect(hackathonPoints(rows, src).get('a')!.points).toBe(70);
     expect(hackathonPoints(rows, src, { level: 0 }).size).toBe(0);
   });
-  it('AC-2: a Level keeps only its own points (1 is not 12), without the team entry', () => {
+  it('AC-2: a Level keeps only its own points (1 is not 12), without the project', () => {
     expect(hackathonPoints(rows, src, { level: 1 }).get('a')!.points).toBe(20);
     expect(hackathonPoints(rows, src, { level: 12 }).get('a')!.points).toBe(40);
   });

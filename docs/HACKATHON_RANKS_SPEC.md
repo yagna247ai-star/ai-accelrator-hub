@@ -15,9 +15,9 @@
 Season activities give XP without a course level, so `/ranks` (course level XP only) never counted them. Learners earned hackathon points that appeared in no ranking, and guests, who have no course, had no useful board.
 
 ## 2. Rules
-1. **Points** = this hackathon's XP ledger rows: Level activities (`season_activity`), the submitted team entry (10 each) and the win (25 each). The last two are given when judges decide.
+1. **Points** = this hackathon's XP ledger rows: Level activities (`season_activity`), the submitted project (10) and the win (25). The last two are given when judges decide.
 2. **Week 0** never counts.
-3. The **Level filter** keeps one Level's activity points, without the team entry.
+3. The **Level filter** keeps one Level's activity points, without the project.
 4. **Order:** points, then the earliest to reach them, then name (the one rule in `pointsRule.ts`). Arrows show movement over 24 hours.
 5. **Ranked:** active learners, team leads and hackathon guests with at least 1 point. Staff are never ranked.
 6. **Who can open a board:** whoever can see the hackathon's published season; a decided hackathon without a season is open to the institution, as its page is. Guests see only hackathons they joined.

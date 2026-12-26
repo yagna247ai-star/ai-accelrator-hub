@@ -11,7 +11,7 @@ import { register, updateSettings } from '@/lib/domain/account';
 import { CHILD_POLICY, CHILD_COACH_RULES, childStatus, isAllowed, recordGuardianConsent, confirmAdult } from '@/lib/domain/childSafety';
 import { touchStreak } from '@/lib/domain/streak';
 import { createPost, createComment, toggleReaction } from '@/lib/domain/feed';
-import { createTeam } from '@/lib/domain/hackathon';
+import { submitEntry } from '@/lib/domain/hackathon';
 import { upsertProfile, discoverTalent, applyToOpportunity } from '@/lib/domain/talent';
 import { listMembers } from '@/lib/domain/admin';
 
@@ -60,13 +60,13 @@ describe('Age at registration', () => {
 });
 
 describe('Community, hackathon and talent gates', () => {
-  it('blocks a minor without consent from posting, commenting, reacting and joining teams', async () => {
+  it('blocks a minor without consent from posting, commenting, reacting and submitting hackathon projects', async () => {
     expect(await childStatus(kid.tenantId, kid.userId)).toEqual({ minor: true, consent: 'pending' });
     await expectErr(createPost(kid, { kind: 'post', body: 'Hello everyone' }), 403);
     const p = await createPost(adult, { kind: 'post', body: 'Adult learner post for the cohort' });
     await expectErr(createComment(kid, p.id, 'Nice!'), 403);
     await expectErr(toggleReaction(kid, p.id, 'like'), 403);
-    await expectErr(createTeam(kid, 'any-hackathon', 'Team Kid'), 403);
+    await expectErr(submitEntry(kid, 'any-hackathon', { title: 'Kid', repoUrl: 'https://github.com/demo/kid', reflectionMd: 'x' }), 403);
     expect((await createComment(adult, p.id, 'Adults are unaffected')).id).toBeTruthy();
   });
 
@@ -103,12 +103,15 @@ describe('Community, hackathon and talent gates', () => {
   it('revoking consent rolls back every consent-gated setting', async () => {
     await updateSettings(kid, { leaderboardVisibility: 'cohort' });
     await prisma.project.create({ data: { tenantId: kid.tenantId, userId: kid.userId, title: 'Quiz buddy', slug: `kid-quiz-${Date.now()}`, description: 'A Python quiz helper for my club.', isPublic: true } });
+    const hk = await prisma.hackathon.create({ data: { tenantId: kid.tenantId, slug: `kid-${Date.now()}`, title: 'Kid hack', status: 'submit' } });
+    const entry = await prisma.hackathonEntry.create({ data: { hackathonId: hk.id, userId: kid.userId, title: 'Quiz', state: 'submitted' } });
     await recordGuardianConsent(admin, kid.userId, { decision: 'revoked', method: 'guardian_in_person', note: 'Guardian asked to withdraw consent at the parent meeting.' });
     const s = await prisma.userSetting.findUniqueOrThrow({ where: { tenantId_userId: { tenantId: kid.tenantId, userId: kid.userId } } });
     expect(s).toMatchObject({ guardianConsent: 'revoked', leaderboardVisibility: 'private', globalOptIn: false });
     expect(await prisma.project.count({ where: { userId: kid.userId, isPublic: true } })).toBe(0);
     expect((await prisma.talentProfile.findUniqueOrThrow({ where: { tenantId_userId: { tenantId: kid.tenantId, userId: kid.userId } } })).visibility).toBe('private');
     await expectErr(createPost(kid, { kind: 'post', body: 'Still here?' }), 403);
+    expect(await prisma.hackathonEntry.findUniqueOrThrow({ where: { id: entry.id } })).toMatchObject({ state: 'draft', title: 'Quiz' }); // off the board, work kept
     const n = await prisma.notification.findFirst({ where: { userId: kid.userId, template: 'guardian_consent_revoked' } });
     expect(n).toBeTruthy();
   });

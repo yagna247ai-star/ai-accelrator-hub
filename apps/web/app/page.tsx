@@ -125,7 +125,7 @@ export default function LandingPage() {
               { stage: "Craft", levels: "4–6", desc: "Tools, RAG, hybrid retrieval" },
               { stage: "Ship", levels: "7–10", desc: "Agents, eval, workflows, capstone" },
               { stage: "Specialize", levels: "11–13", desc: "Pick 1 of 8 tracks" },
-              { stage: "Launch", levels: "14–15", desc: "Team hackathon, career" },
+              { stage: "Launch", levels: "14–15", desc: "Hackathon, career" },
             ].map((s) => (
               <div key={s.stage} className="rounded-xl border border-[#2A3250] bg-[#1E2438] p-4">
                 <div className="text-xs font-semibold tracking-widest text-[#E8B94F]">{s.stage.toUpperCase()}</div>

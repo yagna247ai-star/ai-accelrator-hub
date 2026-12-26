@@ -12,7 +12,7 @@ export type AnalyticsInput = {
   people: { userId: string; name: string; type: PersonType }[];
   progress: { userId: string; activityKey: string; completedAt: Date | null; xp: number; updatedAt: Date }[];
   proofs: { userId: string; activityKey: string; step: number; passed: boolean; createdAt: Date }[];
-  teams: number; entriesSubmitted: number; entriesTotal: number; peerReviews: number;
+  entriesSubmitted: number; peerReviews: number;
   now: Date;
 };
 export type PersonRow = { userId: string; name: string; type: PersonType; done: number; points: number; lastActive: Date | null; status: Status };
@@ -112,7 +112,7 @@ export function buildAnalytics(input: AnalyticsInput) {
       proofs: proofs.length,
       passRate: pct(proofs.filter(r => r.passed).length, proofs.length),
       firstTryPassPct: pct(pairList.filter(p => p.first).length, pairList.length),
-      teams: input.teams, entriesSubmitted: input.entriesSubmitted, entriesTotal: input.entriesTotal, peerReviews: input.peerReviews,
+      entriesSubmitted: input.entriesSubmitted, peerReviews: input.peerReviews,
     },
     split: { member: group('member'), guest: group('guest') },
     levels: levelRows,

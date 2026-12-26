@@ -71,10 +71,9 @@ describe('hackathon ranks', () => {
     expect(await ids('Lost')).toEqual([]);
     expect(await ids('Zed')).toEqual([]);
   });
-  it('AC-1: the team entry and the win are added once judged', async () => {
+  it("AC-1: the person's project and the win are added once judged", async () => {
     const add = (key: string, amount: number, source: string) => prisma.xpLedger.create({ data: { tenantId: p.Asha.tenantId, userId: p.Asha.userId, amount, source, idempotencyKey: key } });
-    const team = await prisma.team.create({ data: { tenantId: p.Asha.tenantId, cohortId: (await prisma.hackathon.findUniqueOrThrow({ where: { id: openId } })).cohortId!, name: `T-${tag}`, leadUserId: p.Asha.userId } });
-    const e = await prisma.hackathonEntry.create({ data: { hackathonId: openId, teamId: team.id } });
+    const e = await prisma.hackathonEntry.create({ data: { hackathonId: openId, userId: p.Asha.userId } });
     await add(`hackathon:${e.id}:${p.Asha.userId}`, 10, 'hackathon_submitted');
     await add(`hackathon-win:${openId}:${p.Asha.userId}`, 25, 'hackathon_win');
     expect((await board('Asha')).me).toMatchObject({ rank: 1, points: 55 });

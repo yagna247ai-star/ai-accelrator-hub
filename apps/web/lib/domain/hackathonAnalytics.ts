@@ -45,19 +45,16 @@ export async function hackathonAnalytics(ctx: Ctx, hackathonId: string, now = ne
   for (const m of members) people.set(m.userId, { userId: m.userId, name: m.user.name || m.user.email, type: 'member' });
   for (const m of guestMembers) if (!people.has(m.userId)) people.set(m.userId, { userId: m.userId, name: m.user.name || m.user.email, type: 'guest' });
 
-  const [progress, proofs, teams, entries, peerReviews] = await Promise.all([
+  const [progress, proofs, entriesSubmitted, peerReviews] = await Promise.all([
     prisma.seasonActivityProgress.findMany({ where: { tenantId: ctx.tenantId, seasonId }, select: { userId: true, activityKey: true, completedAt: true, xp: true, updatedAt: true } }),
     prisma.seasonStepProof.findMany({ where: { tenantId: ctx.tenantId, seasonId }, select: { userId: true, activityKey: true, step: true, passed: true, createdAt: true }, orderBy: { createdAt: 'asc' } }),
-    prisma.team.count({ where: { tenantId: ctx.tenantId, entries: { some: { hackathonId: h.id } } } }),
-    prisma.hackathonEntry.groupBy({ by: ['state'], where: { hackathonId: h.id }, _count: { _all: true } }),
+    prisma.hackathonEntry.count({ where: { hackathonId: h.id, state: { not: 'draft' } } }),
     prisma.peerReview.count({ where: { entry: { hackathonId: h.id } } }),
   ]);
-  const entriesTotal = entries.reduce((n, e) => n + e._count._all, 0);
-  const entriesSubmitted = entries.filter(e => e.state !== 'draft').reduce((n, e) => n + e._count._all, 0);
 
   const data = buildAnalytics({
     levels: path.levels.map(l => ({ week: l.week, title: l.title, activities: l.activities.map(a => ({ key: a.key, title: a.title })) })),
-    people: [...people.values()], progress, proofs, teams, entriesSubmitted, entriesTotal, peerReviews, now,
+    people: [...people.values()], progress, proofs, entriesSubmitted, peerReviews, now,
   });
   return { ...base, problem: null, data };
 }

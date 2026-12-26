@@ -32,7 +32,7 @@ async function Analytics({ params }: { params: Promise<{ id: string }> }) {
       <div className="card kpi"><div className="k">Stuck</div><div className="v" style={{ color: h.stuck ? 'var(--danger, #b42318)' : undefined }}>{fmt(h.stuck)}</div><div className="d">started, then nothing for 7+ days</div></div>
       <div className="card kpi"><div className="k">Activities done</div><div className="v">{fmt(h.activitiesDone)}</div><div className="d">{fmt(h.points)} points given</div></div>
       <div className="card kpi"><div className="k">Proofs</div><div className="v">{fmt(h.proofs)}</div><div className="d">{fmt(h.passRate, '%')} passed · {fmt(h.firstTryPassPct, '%')} passed first time</div></div>
-      <div className="card kpi"><div className="k">Teams</div><div className="v">{fmt(h.teams)}</div><div className="d">{fmt(h.entriesSubmitted)} of {fmt(h.entriesTotal)} entries submitted · {fmt(h.peerReviews)} peer reviews</div></div>
+      <div className="card kpi"><div className="k">Projects submitted</div><div className="v">{fmt(h.entriesSubmitted)}</div><div className="d">{fmt(h.peerReviews)} peer reviews</div></div>
     </div>
 
     <div className="stack gap-16" style={{ maxWidth: 1000 }}>

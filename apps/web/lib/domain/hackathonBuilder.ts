@@ -47,7 +47,7 @@ const challengeSchema = z.object({
 export const builderSchema = z.object({
   templateCode: z.string().min(1).max(100),
   templateVersion: z.string().min(1).max(50),
-  teamSize: z.object({ min: z.number().int(), max: z.number().int() }),
+  teamSize: z.object({ min: z.number().int(), max: z.number().int() }).default({ min: 1, max: 1 }),
   parts: partsSchema,
   challenges: z.array(challengeSchema).max(200),
 });

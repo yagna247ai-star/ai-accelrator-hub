@@ -1,8 +1,6 @@
-import { z } from 'zod';
-import { route, body } from '@/lib/server/http';
+import { route } from '@/lib/server/http';
 import { requireCtx } from '@/lib/server/context';
-import { createTeam } from '@/lib/domain/hackathon';
+import { teamsRetired } from '@/lib/domain/hackathon';
 
-const schema = z.object({ name: z.string().max(40) });
-
-export const POST = route(async (req, p) => createTeam(await requireCtx(), p.id, (await body(req, schema)).name));
+/** Retired: hackathons are individual (docs/HACKATHON_INDIVIDUAL_SPEC.md rule 8). Answers 410. */
+export const POST = route(async () => { await requireCtx(); return teamsRetired(); });

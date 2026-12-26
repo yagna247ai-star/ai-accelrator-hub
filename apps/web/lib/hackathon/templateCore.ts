@@ -3,8 +3,8 @@
  * No database, no UI. Used by the Builder form, the server routes and the tests, so one rule has one answer.
  */
 
-/** Decision 3: the admin chooses the team size per hackathon, between 1 and 5. The form and the server use this range. */
-export const TEAM_SIZE = { min: 1, max: 5 } as const;
+/** Hackathons are individual (docs/HACKATHON_INDIVIDUAL_SPEC.md); this replaces decision 3, where the admin chose 1 to 5. */
+export const TEAM_SIZE = { min: 1, max: 1 } as const;
 
 export const CHALLENGE_KINDS = ['sql', 'json', 'text', 'table', 'memo'] as const;
 export type ChallengeKind = (typeof CHALLENGE_KINDS)[number];
@@ -43,7 +43,7 @@ export type TemplateReview = { reviewedBy: string | null; reviewedAt: Date | nul
 
 export function teamSizeProblem(size: number): string | null {
   if (!Number.isInteger(size) || size < TEAM_SIZE.min || size > TEAM_SIZE.max) {
-    return `Team size must be a whole number from ${TEAM_SIZE.min} to ${TEAM_SIZE.max}.`;
+    return 'Hackathons are individual: the size must be 1.';
   }
   return null;
 }

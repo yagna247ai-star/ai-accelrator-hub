@@ -17,7 +17,7 @@ import { audit, notify } from '@/lib/server/audit';
 import { z } from 'zod';
 
 export type ChildAction =
-  | 'community_post' | 'community_react' | 'hackathon_team' | 'showcase_publish'
+  | 'community_post' | 'community_react' | 'hackathon_submit' | 'showcase_publish'
   | 'leaderboard_cohort' | 'cross_tenant_visibility' | 'paid_agent'
   | 'talent_profile_visible' | 'talent_apply' | 'purchase';
 
@@ -27,7 +27,7 @@ type Rule = { rule: 'consent' | 'never'; message: string };
 export const CHILD_POLICY: Record<ChildAction, Rule> = {
   community_post: { rule: 'consent', message: 'Posting and commenting in the community unlocks once your guardian has approved.' },
   community_react: { rule: 'consent', message: 'Reactions in the community unlock once your guardian has approved.' },
-  hackathon_team: { rule: 'consent', message: 'Joining a hackathon team unlocks once your guardian has approved.' },
+  hackathon_submit: { rule: 'consent', message: 'Submitting a hackathon project unlocks once your guardian has approved.' },
   showcase_publish: { rule: 'consent', message: 'Your guardian needs to approve before you can publish projects.' },
   leaderboard_cohort: { rule: 'consent', message: 'Your guardian needs to approve this setting first.' },
   cross_tenant_visibility: { rule: 'consent', message: 'Your guardian needs to approve this setting first.' },
@@ -103,11 +103,12 @@ export async function recordGuardianConsent(ctx: Ctx, userId: string, raw: unkno
     if (input.decision === 'revoked') {
       await tx.talentProfile.updateMany({ where: { tenantId: ctx.tenantId, userId }, data: { visibility: 'private' } });
       await tx.project.updateMany({ where: { tenantId: ctx.tenantId, userId }, data: { isPublic: false } });
+      await tx.hackathonEntry.updateMany({ where: { userId, state: 'submitted', hackathon: { tenantId: ctx.tenantId, status: { not: 'closed' } } }, data: { state: 'draft' } }); // off the board and out of judging; the work is kept
       await tx.teamMembership.deleteMany({ where: { userId, team: { tenantId: ctx.tenantId, entries: { some: { hackathon: { status: { in: ['open', 'building', 'submit'] } } } } } } });
     }
     await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: `guardian_consent.${input.decision}`, resourceType: 'UserSetting', resourceId: s.id, before: { guardianConsent: s.guardianConsent }, after: { guardianConsent: input.decision, method: input.method, note: input.note } });
     await notify(tx, ctx.tenantId, userId, `guardian_consent_${input.decision}`, input.decision === 'granted'
-      ? { title: 'Your guardian has approved', body: 'Community, showcase and hackathon teams are now open to you. Your talent profile stays private until you are 18.', href: '/settings/profile', tone: 'ok' }
+      ? { title: 'Your guardian has approved', body: 'Community, showcase and hackathon projects are now open to you. Your talent profile stays private until you are 18.', href: '/settings/profile', tone: 'ok' }
       : { title: 'Guardian approval withdrawn', body: 'Community and public features are paused, and your work is private again. Your learning progress is safe.', href: '/settings/profile', tone: 'warn' });
     return { ok: true as const, guardianConsent: input.decision };
   });

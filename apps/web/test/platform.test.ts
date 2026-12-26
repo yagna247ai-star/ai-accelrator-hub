@@ -19,7 +19,7 @@ import { changeRole, createCohort } from '@/lib/domain/admin';
 import { register, updateSettings } from '@/lib/domain/account';
 import { ask, redact } from '@/lib/ai/coach';
 import { handleWebhook, verifySignature, createOrder } from '@/lib/payments/razorpay';
-import { createHackathon, setHackathonStatus, createTeam, joinTeam, submitEntry, peerTasks, submitPeerReview, decideHackathon, hackathonBoard } from '@/lib/domain/hackathon';
+import { createHackathon, setHackathonStatus, submitEntry, peerTasks, submitPeerReview, decideHackathon, hackathonBoard, hackathonDetail, assignPeerReviews } from '@/lib/domain/hackathon';
 import { createPost, listFeed, createComment, listComments, toggleReaction, reportContent, moderationQueue, resolveReport, setBlock } from '@/lib/domain/feed';
 import { uploadFile, readFile } from '@/lib/domain/files';
 import { myProfile, upsertProfile, discoverTalent, postOpportunity, listOpportunities, closeOpportunity, applyToOpportunity, myApplications, setApplicationState } from '@/lib/domain/talent';
@@ -290,36 +290,37 @@ describe('Request security', () => {
   });
 });
 
-describe('Weekend hackathons, teams and peer review (§8, §11)', () => {
+describe('Weekend hackathons: individual projects and peer review (docs/HACKATHON_INDIVIDUAL_SPEC.md)', () => {
   const REFLECT = words(60);
-  let u2: Ctx, u3: Ctx, u4: Ctx, u5: Ctx, u6: Ctx, u7: Ctx, u8: Ctx;
-  let hackId: string, rocketId: string, cometId: string, rocketEntry: string, cometEntry: string;
+  const project = (title: string) => ({ title, repoUrl: `https://github.com/demo/${title.toLowerCase()}`, reflectionMd: REFLECT });
+  let u2: Ctx, u3: Ctx, u4: Ctx, old1: Ctx, old2: Ctx;
+  let hackId: string, mine: string, second: string, third: string, oldTeam: string;
 
-  async function makeLearner(email: string): Promise<Ctx> {
+  async function makeLearner(email: string, setting: object = {}): Promise<Ctx> {
     const role = await prisma.role.findUniqueOrThrow({ where: { code: 'learner' } });
     const u = await prisma.user.create({ data: { email, name: email.split('@')[0] } });
     await prisma.membership.create({ data: { tenantId: learner.tenantId, userId: u.id, roleId: role.id, status: 'active' } });
-    await prisma.userSetting.create({ data: { tenantId: learner.tenantId, userId: u.id, ageBand: 'adult', guardianConsent: 'not_required' } }); // as register() does
+    await prisma.userSetting.create({ data: { tenantId: learner.tenantId, userId: u.id, ageBand: 'adult', guardianConsent: 'not_required', ...setting } }); // as register() does
     return ctxFor(email);
+  }
+  /** A team entry as the app made them before 2026-12-26. */
+  async function legacyTeam(hackathonId: string, name: string, members: Ctx[], state: string) {
+    const cohort = await prisma.cohort.findFirstOrThrow({ where: { tenantId: learner.tenantId } });
+    const t = await prisma.team.create({ data: { tenantId: learner.tenantId, cohortId: cohort.id, name, leadUserId: members[0].userId, members: { create: members.map(m => ({ userId: m.userId })) } } });
+    return (await prisma.hackathonEntry.create({ data: { hackathonId, teamId: t.id, title: state === 'draft' ? '' : `${name} project`, state } })).id;
   }
 
   beforeAll(async () => {
-    [u2, u3, u4, u5, u6, u7, u8] = await Promise.all(['hack2@aihub.in', 'hack3@aihub.in', 'hack4@aihub.in', 'hack5@aihub.in', 'hack6@aihub.in', 'hack7@aihub.in', 'hack8@aihub.in'].map(makeLearner));
-    const h = await createHackathon(pm, { slug: 'weekend-01', title: 'Weekend 01: Onboard a shop' });
-    hackId = h.id;
+    [u2, u3, u4, old1, old2] = await Promise.all([makeLearner('hack2@aihub.in'), makeLearner('hack3@aihub.in', { leaderboardVisibility: 'private' }), makeLearner('hack4@aihub.in'), makeLearner('old1@aihub.in'), makeLearner('old2@aihub.in')]);
+    hackId = (await createHackathon(pm, { slug: 'weekend-01', title: 'Weekend 01: Onboard a shop' })).id;
     await setHackathonStatus(pm, hackId, 'open');
-    await setHackathonStatus(pm, hackId, 'building');
-    const rocket = await createTeam(learner, hackId, 'Rocket');
-    rocketId = rocket.id;
-    const comet = await createTeam(u2, hackId, 'Comet');
-    cometId = comet.id;
-    for (const u of [u4, u5, u6, u7]) await joinTeam(u, hackId, rocketId);
-    await joinTeam(u3, hackId, cometId);
+    await expectErr(submitEntry(learner, hackId, project('Early')), 409);
     await setHackathonStatus(pm, hackId, 'submit');
-    const r = await submitEntry(learner, hackId, { title: 'Sms reminders', repoUrl: 'https://github.com/demo/sms', reflectionMd: REFLECT });
-    rocketEntry = r.id;
-    const c = await submitEntry(u2, hackId, { title: 'Bill splitter', repoUrl: 'https://github.com/demo/bill', reflectionMd: REFLECT });
-    cometEntry = c.id;
+    mine = (await submitEntry(learner, hackId, project('Sms'))).id;
+    second = (await submitEntry(u2, hackId, project('Bill'))).id;
+    third = (await submitEntry(u3, hackId, project('Menu'))).id;
+    oldTeam = await legacyTeam(hackId, 'Rocket', [old1, u2], 'submitted');
+    await legacyTeam(hackId, 'Ghost', [old2], 'draft');
     await setHackathonStatus(pm, hackId, 'review');
   });
 
@@ -327,67 +328,79 @@ describe('Weekend hackathons, teams and peer review (§8, §11)', () => {
     await expectErr(createHackathon(learner, { slug: 'nope', title: 'X' }), 403);
     await expectErr(createHackathon(pm, { slug: 'BAD SLUG!!', title: 'X' }), 400);
     await expectErr(createHackathon(pm, { slug: 'weekend-01', title: 'Dupe' }), 409);
-    await expectErr(createHackathon(pm, { slug: 'weekend-02', title: 'X', maxTeamSize: 9 }), 400);
   });
   it('moves statuses only forward', async () => {
     await expectErr(setHackathonStatus(pm, hackId, 'building'), 409);
     await expectErr(setHackathonStatus(learner, hackId, 'closed'), 403);
   });
-  it('enforces team caps and one team per hacker', async () => {
-    await expectErr(createTeam(learner, hackId, 'Second'), 409);
-    await expectErr(createTeam(u3, hackId, 'Rocket'), 409);
-    await expectErr(joinTeam(u6, hackId, cometId), 409); // one team only
-    const full = await prisma.team.findUniqueOrThrow({ where: { id: rocketId }, include: { members: true } });
-    expect(full.members).toHaveLength(5);
-    await expectErr(joinTeam(u8, hackId, rocketId), 409); // capped at 5 for an outsider
-    await expectErr(joinTeam(u3, hackId, rocketId), 409); // already teamed elsewhere
-  });
-  it('only opens submissions in the submit window with real evidence', async () => {
-    await expectErr(submitEntry(learner, hackId, { title: 'Late', repoUrl: 'https://github.com/demo/late', reflectionMd: REFLECT }), 409);
+  it('AC-1, AC-2: one project per person, no team or cohort needed, and submitting again updates it', async () => {
+    const teams = await prisma.team.count();
     const w = await createHackathon(pm, { slug: 'weekend-windows', title: 'Window checks' });
-    await expectErr(submitEntry(learner, w.id, { title: 'Early', repoUrl: 'https://github.com/demo/early', reflectionMd: REFLECT }), 409);
-    await setHackathonStatus(pm, w.id, 'open');
-    await createTeam(u8, w.id, 'Solo');
     await setHackathonStatus(pm, w.id, 'submit');
-    await expectErr(submitEntry(u8, w.id, { title: 'X', repoUrl: 'http://evil.internal/x', reflectionMd: REFLECT }), 400);
-    await expectErr(submitEntry(u8, w.id, { title: 'X', repoUrl: 'https://github.com/demo/x', reflectionMd: 'too short' }), 400);
+    await expectErr(submitEntry(u4, w.id, { ...project('X'), repoUrl: 'http://evil.internal/x' }), 400);
+    await expectErr(submitEntry(u4, w.id, { ...project('X'), reflectionMd: 'too short' }), 400);
+    const first = await submitEntry(u4, w.id, project('One'));
+    expect((await submitEntry(u4, w.id, project('Two'))).id).toBe(first.id);
+    const d = await hackathonDetail(u4, 'weekend-windows');
+    expect(d.myProject).toMatchObject({ title: 'Two', state: 'submitted' });
+    expect(d.board.entries).toHaveLength(1);
+    expect(await prisma.team.count()).toBe(teams);
+    expect((await prisma.hackathon.findUniqueOrThrow({ where: { id: w.id } })).maxTeamSize).toBe(1);
   });
-  it('assigns two peer reviewers per entry, never from your own team', async () => {
+  it('AC-3: a cohort hackathon takes its cohort by membership or enrolment, and everyone when its season is open', async () => {
+    const cohort = await prisma.cohort.create({ data: { tenantId: learner.tenantId, name: 'Closed group', slug: 'closed-group' } });
+    const h = await createHackathon(pm, { slug: 'cohort-only', title: 'Cohort only', cohortId: cohort.id });
+    await setHackathonStatus(pm, h.id, 'submit');
+    await expectErr(submitEntry(u4, h.id, project('Out')), 403);
+    expect((await submitEntry({ ...u4, cohortId: cohort.id }, h.id, project('In'))).state).toBe('submitted');
+    await prisma.hackathonSeason.create({ data: { tenantId: learner.tenantId, hackathonId: h.id, templateVersion: 't', configJson: JSON.stringify({ audience: 'everyone' }), publishedAt: new Date() } });
+    expect((await submitEntry(u2, h.id, project('Open'))).state).toBe('submitted');
+  });
+  it('AC-4: each project gets up to two reviewers, never its owner, and a second run adds none', async () => {
     const all = await prisma.peerReview.findMany({ where: { entry: { hackathonId: hackId } }, include: { entry: { include: { team: { include: { members: true } } } } } });
-    expect(all).toHaveLength(4);
-    const participants = new Set((await prisma.team.findMany({ where: { entries: { some: { hackathonId: hackId } } }, include: { members: true } })).flatMap(t => t.members.map(m => m.userId)));
-    for (const r of all) {
-      expect(r.entry.team.members.map(m => m.userId)).not.toContain(r.reviewerId);
-      expect(participants.has(r.reviewerId)).toBe(true);
-    }
-    expect(new Set(all.map(r => r.reviewerId + r.entryId)).size).toBe(4);
+    expect(all).toHaveLength(8); // 4 submitted projects x 2; the unsent team gets none
+    for (const r of all) { expect(r.reviewerId).not.toBe(r.entry.userId); if (r.entryId === oldTeam) expect(r.reviewerId).not.toBe(old1.userId); }
+    await assignPeerReviews(learner.tenantId, hackId);
+    expect(await prisma.peerReview.count({ where: { entry: { hackathonId: hackId } } })).toBe(8);
   });
   it('accepts assigned peer reviews and blocks the rest', async () => {
-    const good = { problem: 4, build: 4, teamwork: 5 };
+    const good = { problem: 4, build: 4, reflection: 5 };
     const [task] = await peerTasks(u2, hackId);
     expect(task).toBeDefined();
-    await expectErr(submitPeerReview(u2, task.entryId, { problem: 9, build: 1, teamwork: 1 }, 'Scores outside 1 to 5 are rejected by validation.'), 400);
+    await expectErr(submitPeerReview(u2, task.entryId, { problem: 9, build: 1, reflection: 1 }, 'Scores outside 1 to 5 are rejected by validation.'), 400);
     await expectErr(submitPeerReview(u2, task.entryId, good, 'short'), 400);
-    await submitPeerReview(u2, task.entryId, good, 'Clear problem framing and a working demo, nice teamwork.');
+    await submitPeerReview(u2, task.entryId, good, 'Clear problem framing and a working demo, nice reflection.');
     await expectErr(submitPeerReview(u2, task.entryId, good, 'Trying to submit the same peer review twice here.'), 409);
-    await expectErr(submitPeerReview(u8, task.entryId, good, 'A stranger with no assignment must be blocked from reviewing.'), 403);
+    await expectErr(submitPeerReview(u4, task.entryId, good, 'A stranger with no assignment must be blocked from reviewing.'), 403);
   });
-  it('hides other teams’ repos until judging, then judges decide', async () => {
-    const before = await totalXp(learner.tenantId, learner.userId);
-    await expectErr(decideHackathon(learner, hackId, [{ entryId: rocketEntry, place: 1 }]), 403);
-    await expectErr(decideHackathon(reviewer, hackId, [{ entryId: rocketEntry, place: 1 }]), 400);
-    const done = await decideHackathon(reviewer, hackId, [{ entryId: rocketEntry, place: 1 }, { entryId: cometEntry, place: 2 }], 'Rocket shipped; Comet close behind.');
-    expect(done.placements).toHaveLength(2);
-    expect(await totalXp(learner.tenantId, learner.userId)).toBe(before + 35);
-    const board = await hackathonBoard(learner, hackId);
+  it('AC-5: the board shows people, keeps private names private, and hides teams that never submitted', async () => {
+    const names = async (c: Ctx) => (await hackathonBoard(c, hackId)).entries.map(e => e.name);
+    expect(await names(u2)).toEqual([learner.name, 'hack2', 'Anonymous learner', 'Rocket']);
+    expect(await names(u3)).toContain('hack3'); // their own
+    expect(await names(reviewer)).toContain('hack3'); // judges see who they judge
+    const b = await hackathonBoard(u2, hackId);
+    expect(b.entries.find(e => e.id === mine)?.repoUrl).toBeNull(); // hidden until judging is done
+    expect(b.entries.find(e => e.id === second)).toMatchObject({ mine: true, repoUrl: 'https://github.com/demo/bill' });
+  });
+  it('AC-6, AC-7: judges pick the winners; everyone who submitted gets points once, old teams included', async () => {
+    const xp = (c: Ctx) => totalXp(c.tenantId, c.userId);
+    const before = await Promise.all([learner, u2, u3, old1, old2].map(xp));
+    await expectErr(decideHackathon(learner, hackId, [{ entryId: mine, place: 1 }]), 403);
+    await expectErr(decideHackathon(reviewer, hackId, []), 400);
+    await expectErr(decideHackathon(reviewer, hackId, [{ entryId: mine, place: 2 }]), 400);
+    await expectErr(decideHackathon(reviewer, hackId, [{ entryId: mine, place: 1 }, { entryId: mine, place: 2 }]), 400);
+    await decideHackathon(reviewer, hackId, [{ entryId: mine, place: 1 }, { entryId: third, place: 2 }], 'Sms shipped; Menu close behind.');
+    const after = await Promise.all([learner, u2, u3, old1, old2].map(xp));
+    expect(after.map((x, i) => x - before[i])).toEqual([35, 10, 10, 10, 0]); // u2 is also in the old team, and is rewarded once
+    const board = await hackathonBoard(u2, hackId);
     expect(board.status).toBe('closed');
-    expect(board.result?.placements).toHaveLength(2);
-    expect(board.entries.find(e => e.team === 'Rocket')?.repoUrl).toContain('github.com');
-    await expectErr(submitEntry(learner, hackId, { title: 'Late', repoUrl: 'https://github.com/demo/late', reflectionMd: REFLECT }), 409);
+    expect(board.entries.map(e => e.place)).toEqual([1, null, 2, null]);
+    expect(board.entries.find(e => e.id === mine)?.repoUrl).toContain('github.com');
+    await expectErr(submitEntry(learner, hackId, project('Late')), 409);
   });
   it('isolates tenants', async () => {
     await expectErr(hackathonBoard(otherLearner, hackId), 404);
-    await expectErr(joinTeam(otherLearner, hackId, rocketId), 404);
+    await expectErr(submitEntry(otherLearner, hackId, project('Other')), 404);
   });
 });
 

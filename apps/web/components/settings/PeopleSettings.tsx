@@ -110,7 +110,7 @@ export function PeopleSettings({ rows, roles, cohorts, meId, canManage, journeys
         {r.err && <p className="callout warn small" role="alert">{r.err}</p>}
         <Field label="How was it verified?"><select className="select" value={consent.method} onChange={e => setConsent({ ...consent, method: e.target.value })}><option value="school_signed_form">Signed school or institution consent form</option><option value="guardian_in_person">Guardian confirmed in person</option><option value="guardian_verified_contact">Guardian confirmed on a contact we already hold</option></select></Field>
         <Field label="Note (no ID numbers, phone numbers or emails)"><textarea className="textarea" rows={2} maxLength={500} value={consent.note} onChange={e => setConsent({ ...consent, note: e.target.value })} /></Field>
-        {consent.decision === 'revoked' && <p className="callout warn small">Withdrawing makes their work, leaderboard entry and talent profile private, and removes them from open hackathon teams.</p>}
+        {consent.decision === 'revoked' && <p className="callout warn small">Withdrawing makes their work, leaderboard entry and talent profile private, and takes their projects out of open hackathons.</p>}
         <p className="muted xs">Recorded in the audit log with your name and the method.</p>
         <div className="actions"><button className="btn btn-text" type="button" onClick={() => setConsent(null)}>Cancel</button><button className="btn btn-primary" type="submit" disabled={r.busy}>Confirm</button></div>
       </form>

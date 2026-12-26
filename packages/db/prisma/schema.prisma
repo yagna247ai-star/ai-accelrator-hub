@@ -118,6 +118,7 @@ model User {
   submissions       Submission[]
   reviews           Review[]
   peerReviews       PeerReview[]
+  hackathonEntries HackathonEntry[]
   posts             Post[]
   comments          Comment[]
   reactions         Reaction[]
@@ -684,7 +685,8 @@ model HackathonChallenge {
 model HackathonEntry {
   id           String    @id @default(cuid())
   hackathonId  String
-  teamId       String    @unique // one entry per team per hackathon
+  userId       String? // the person whose project it is (docs/HACKATHON_INDIVIDUAL_SPEC.md); null only on old team entries
+  teamId       String?   @unique // old team entries only; nothing creates teams any more
   title        String    @default("")
   repoUrl      String?
   deployedUrl  String?
@@ -695,9 +697,12 @@ model HackathonEntry {
   updatedAt    DateTime  @updatedAt
 
   hackathon Hackathon    @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
-  team      Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user      User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team      Team?        @relation(fields: [teamId], references: [id], onDelete: Cascade)
   peer      PeerReview[]
 
+  @@unique([hackathonId, userId])
+  @@index([userId])
   @@index([hackathonId, state])
   @@map("hackathon_entries")
 }

@@ -148,7 +148,7 @@ export function SeasonBuilder({ hackathonId, slug, cohort, levels, initial, publ
           <label className="row gap-4">Date <input className="input" type="date" value={demoDate} onChange={e => setDemoDate(e.target.value)} /></label>
           <label className="row gap-4">Time <input className="input" type="time" value={demoTime} onChange={e => setDemoTime(e.target.value)} /></label>
         </div>
-        <span className="muted xs">Leave empty for the default: the Sunday after the last week, 7:30 PM IST. Teams, entries and judging use this hackathon&apos;s existing flow.</span>
+        <span className="muted xs">Leave empty for the default: the Sunday after the last week, 7:30 PM IST. Projects and judging use this hackathon&apos;s existing flow.</span>
       </section>
 
       <section className="card card-pad stack gap-8" aria-labelledby="prevT">

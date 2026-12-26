@@ -31,7 +31,7 @@ const base = (o: Partial<AnalyticsInput> = {}): AnalyticsInput => ({
     { userId: 'g1', activityKey: '1-b', step: 0, passed: false, createdAt: days(0) },
     { userId: 'staff1', activityKey: '1-b', step: 0, passed: true, createdAt: days(0) },
   ],
-  teams: 2, entriesSubmitted: 1, entriesTotal: 2, peerReviews: 3,
+  entriesSubmitted: 1, peerReviews: 3,
   now,
   ...o,
 });
@@ -47,7 +47,7 @@ describe('AC-1: the headline', () => {
     expect(a.headline.activitiesDone).toBe(4);
     expect(a.headline.points).toBe(230);
     expect(a.headline.proofs).toBe(3);
-    expect(a.headline.teams).toBe(2);
+    expect(a.headline.entriesSubmitted).toBe(1);
     expect(a.headline.entriesSubmitted).toBe(1);
   });
 });

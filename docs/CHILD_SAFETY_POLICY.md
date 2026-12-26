@@ -33,7 +33,7 @@
 | Read the community feed | ✅ | ✅ | — |
 | Post or comment in the community | ❌ | ✅ (no emails or phone numbers in the text) | `feed.ts → createPost`, `createComment` |
 | React to posts | ❌ | ✅ | `feed.ts → toggleReaction` |
-| Create or join a hackathon team | ❌ | ✅ | `hackathon.ts → createTeam`, `joinTeam` |
+| Submit a hackathon project | ❌ | ✅ | `hackathon.ts → submitEntry` |
 | Publish to the showcase | ❌ | ✅ | `showcase.ts → publish` |
 | Leaderboard visible to the cohort | ❌ | ✅ | `account.ts → updateSettings` |
 | Visible across institutions | ❌ | ✅ | `account.ts → updateSettings` |
@@ -58,7 +58,7 @@
   - visibility across institutions
   - the talent profile
   - showcase projects
-  - membership of open hackathon teams
+  - their projects in hackathons that are not closed (taken off the board; the work is kept)
 
   Community actions are blocked again. Learning progress is untouched.
 - **Not built:** an online guardian consent link sent by email needs an email provider (`PENDING_CREDENTIALS.md`). Until then, consent is collected offline by the institution and recorded by staff, which is the normal school workflow.
@@ -107,7 +107,7 @@ Every level spec (`docs/level-specs/L01`–`L15`) has a Young Coder section that
 | C1 | Default deny; "never" actions stay closed even with consent; revoked = denied | *denies by default for minors…* |
 | C2 | Coach rules cover personal data, harmful content, bypassing limits and getting help | *coach rules cover…* |
 | C3 | Age uses the youngest possible value | *uses the youngest possible age…* |
-| C4 | A minor without consent can't post, comment, react or join teams; adults are unaffected | *blocks a minor without consent…* |
+| C4 | A minor without consent can't post, comment, react or submit hackathon projects; adults are unaffected | *blocks a minor without consent…* |
 | C5 | Only same-institution `members:manage` staff can record consent; no adults; no identifiers in the note | *staff without members:manage…* |
 | C6 | After consent, the community opens, contact details are still blocked, and career features stay closed | *after verified consent…* |
 | C7 | Minors are never in talent discovery | *never shows a minor in talent discovery…* |
