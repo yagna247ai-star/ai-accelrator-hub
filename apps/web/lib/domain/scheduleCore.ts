@@ -13,6 +13,8 @@ const monthStart = (iso: string) => `${iso.slice(0, 8)}01`;
 const addMonths = (iso: string, n: number) => new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 10);
 const startOf = (view: ScheduleViewName, iso: string) => (view === 'week' ? mondayOf(iso) : monthStart(iso));
 const realDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
+/** Many lesson titles already start with "Day 31 —": then the day number is not shown again. */
+export const titleHasDay = (title: string) => /^day\s+\d+\b/i.test(title);
 export const sameMonth = (a: string, b: string) => a.slice(0, 7) === b.slice(0, 7);
 
 /** The view and date from the address. Anything unexpected becomes the week view of today. */

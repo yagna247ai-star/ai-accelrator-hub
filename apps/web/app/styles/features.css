@@ -549,6 +549,9 @@ details.err-row[open] > summary{margin-bottom:6px}
 .wk-mats a{color:var(--link,var(--primary));font-weight:600;word-break:break-word}
 /* Schedule: weeks and months (docs/SCHEDULE_HISTORY_SPEC.md) */
 .day{min-width:0;overflow-wrap:anywhere}
+.wk-line,.wk-mats a{display:inline-flex;align-items:center;gap:4px}
+.wk-line svg,.wk-mats a svg,.wk-h svg{flex:none}
+.wk-mats a{min-height:28px}
 .sc-btn{height:44px;min-height:44px}
 .sc-arrow{width:44px;height:44px;padding:0}
 .sc-arrow:disabled{opacity:.4;cursor:not-allowed}

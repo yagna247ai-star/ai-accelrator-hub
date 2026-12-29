@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { learnerSchedule } from '@/lib/domain/cohortWeek';
-import type { ScheduleViewName } from '@/lib/domain/scheduleCore';
+import { titleHasDay, type ScheduleViewName } from '@/lib/domain/scheduleCore';
 import { api } from '@/lib/client/api';
 import { useLocale, useT } from '@/components/i18n/I18nProvider';
 import { Tv } from '@/components/i18n/Tv';
@@ -118,7 +118,7 @@ export function ScheduleCard({ s: initial }: { s: Schedule }) {
       )}
       {step && (
         <div className={`wk-next ${step.why}`}>
-          <span><b>{step.why === 'today' ? t('Today') : t('Next class')}:</b> {t('Day {n}', { n: step.day })} · <Tv v={step.title} />{step.materials > 0 && <span className="muted"> · {t('{n} material(s)', { n: step.materials })}</span>}</span>
+          <span><b>{step.why === 'today' ? t('Today') : t('Next class')}:</b> {!titleHasDay(step.title) && <>{t('Day {n}', { n: step.day })} · </>}<Tv v={step.title} />{step.materials > 0 && <span className="muted"> · {t('{n} material(s)', { n: step.materials })}</span>}</span>
           <Link className="btn btn-gold btn-sm" href={step.href}>{t('Open the day')} →</Link>
         </div>
       )}

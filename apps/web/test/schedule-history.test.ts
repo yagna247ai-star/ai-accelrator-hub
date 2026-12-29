@@ -4,7 +4,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { cohortWeek, defaultCalendar, type CourseDay, type Mark } from '@/lib/domain/cohortCalendar';
 import { weekPlan } from '@/lib/domain/weekPlanCore';
-import { clampDate, courseBounds, missedDays, monthDates, parseScheduleQuery, stepDate, totals, weekAnchors } from '@/lib/domain/scheduleCore';
+import { clampDate, courseBounds, missedDays, monthDates, parseScheduleQuery, stepDate, titleHasDay, totals, weekAnchors } from '@/lib/domain/scheduleCore';
 
 const src = (f: string) => readFileSync(join(__dirname, '..', f), 'utf8');
 // Tuesday 29 Dec 2026, 10:30 IST. The course started Monday 23 Nov; Friday 25 Dec is a holiday.
@@ -98,6 +98,12 @@ describe('review', () => {
     expect(past.days.every(d => d.past && !d.isToday)).toBe(true);
     expect(weekPlan({ ...p, anchor: '2027-01-05' }).days.flatMap(d => d.items)).toEqual([]);
     expect(weekPlan(p).days[1].items[0]).toMatchObject({ title: 'Next up' });
+  });
+});
+
+describe('labels', () => {
+  it('the day number is not repeated when the lesson title already has it', () => {
+    expect(['Day 31 — Connect Power BI', 'Joins', 'Daylight saving'].map(titleHasDay)).toEqual([true, false, false]);
   });
 });
 

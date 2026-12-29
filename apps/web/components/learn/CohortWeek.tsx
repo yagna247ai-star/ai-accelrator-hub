@@ -6,6 +6,7 @@
 import Link from 'next/link';
 import { BookOpen, CheckCircle2, ExternalLink, FileSpreadsheet, FileText, Folder, MapPin, NotebookPen, Presentation, Radio, Trophy, Users, Video } from 'lucide-react';
 import type { CohortDay } from '@/lib/domain/cohortCalendar';
+import { titleHasDay } from '@/lib/domain/scheduleCore';
 import type { PlanMaterial } from '@/lib/domain/weekPlanCore';
 import { useT } from '@/components/i18n/I18nProvider';
 import { Tv } from '@/components/i18n/Tv';
@@ -22,7 +23,7 @@ export function Materials({ list, onOpen }: { list: PlanMaterial[]; onOpen: (id:
   return (
     <ul className="wk-mats" aria-label={t('Materials')}>
       {list.map(m => { const I = ICON[m.kind as keyof typeof ICON] ?? BookOpen; return (
-        <li key={m.id}><a href={`/api/v1/materials/${m.id}/open`} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(m.id)} title={t('Open')}><I size={12} aria-hidden="true" /> <Tv v={m.title} /> <ExternalLink size={10} aria-hidden="true" /></a>{m.studied ? <span className="wk-ok xs" role="img" aria-label={t('Studied')}> ✓</span> : m.opened ? <span className="muted xs"> · {t('Opened')}</span> : null}</li>); })}
+        <li key={m.id}><a href={`/api/v1/materials/${m.id}/open`} target="_blank" rel="noopener noreferrer" onClick={() => onOpen(m.id)} title={t('Open')}><I size={12} aria-hidden="true" /> <span><Tv v={m.title} /></span> <ExternalLink size={10} aria-hidden="true" /></a>{m.studied ? <span className="wk-ok xs" role="img" aria-label={t('Studied')}> ✓</span> : m.opened ? <span className="muted xs"> · {t('Opened')}</span> : null}</li>); })}
     </ul>
   );
 }
@@ -31,11 +32,11 @@ export function CohortDayBody({ d, onOpen, onCheckIn }: { d: CohortDay; onOpen: 
   const t = useT();
   return (<>
     <span className={`wk-st ${d.state ? STATE[d.state][1] : ''}`}>{t(cohortDayLabel(d))}</span>
-    {d.course && <Link className="de link bold" href={d.course.href}>{t('Day {n}', { n: d.course.day })} · <Tv v={d.course.title} /></Link>}
+    {d.course && <Link className="de link bold" href={d.course.href}>{!titleHasDay(d.course.title) && <>{t('Day {n}', { n: d.course.day })} · </>}<Tv v={d.course.title} /></Link>}
     {d.blocks.map(b => (
       <div key={b.key} className="wk-item live">
         <span className="wk-h"><Radio size={12} aria-hidden="true" /> <Tv v={b.label} /> · {b.time}</span>
-        <span className="muted xs">{b.mode === 'offline' ? <><MapPin size={11} aria-hidden="true" /> {t('Offline')}{b.venue ? <> · <Tv v={b.venue} /></> : null}</> : t('Online')}</span>
+        <span className="muted xs wk-line">{b.mode === 'offline' ? <><MapPin size={11} aria-hidden="true" /> <span>{t('Offline')}{b.venue ? <> · <Tv v={b.venue} /></> : null}</span></> : t('Online')}</span>
         {b.join && <a className="link bold small" href={b.join} target="_blank" rel="noopener noreferrer">{t('Join')} →</a>}
         {b.mark ? <span className={`xs bold ${b.mark.status === 'present' ? 'wk-ok' : 'wk-warn'}`}>{b.mark.status === 'present' ? <><CheckCircle2 size={11} aria-hidden="true" /> {t('Attended')}</> : b.mark.status === 'excused' ? t('Excused') : t('Marked absent')}{b.mark.source === 'mentor' ? ` · ${t('by mentor')}` : ''}</span>
           : b.canCheckIn ? <button type="button" className="btn btn-outline btn-sm wk-check" onClick={() => onCheckIn(d.iso, b.key)}>{t('I attended')}</button>
@@ -43,7 +44,7 @@ export function CohortDayBody({ d, onOpen, onCheckIn }: { d: CohortDay; onOpen: 
       </div>
     ))}
     <Materials list={d.materials} onOpen={onOpen} />
-    {d.peer && <span className="muted xs"><Users size={11} aria-hidden="true" /> {t('{n} of {m} classmates finished this day', { n: d.peer.done, m: d.peer.total })}</span>}
+    {d.peer && <span className="muted xs wk-line"><Users size={11} aria-hidden="true" /> <span>{t('{n} of {m} classmates finished this day', { n: d.peer.done, m: d.peer.total })}</span></span>}
     {d.extras.map((x, k) => <span key={k} className="xs">{x.kind === 'hackathon' ? <Trophy size={11} aria-hidden="true" /> : <Radio size={11} aria-hidden="true" />} <Tv v={x.title} />{'time' in x ? ` · ${x.time}` : ''}{x.kind === 'live' && x.cta && x.href ? <> · <a className="link" href={x.href} target="_blank" rel="noopener noreferrer">{t(x.cta)}</a></> : null}</span>)}
   </>);
 }
