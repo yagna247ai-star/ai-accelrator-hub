@@ -1,11 +1,14 @@
 /** Mission Control "This week" (docs/THIS_WEEK_SPEC.md). Pure: everything is passed in, including "now". IST, Monday first. */
 export type Session = { title: string; kind?: string; startsAt: string; durationMin?: number; liveLink?: string | null; recordingUrl?: string | null };
 export type HackathonDates = { title: string; buildStartAt?: string | Date | null; submitDueAt?: string | Date | null };
-export type StudyDay = { day: number; title: string; state: string; href: string; materials: number };
+export type PlanMaterial = { id: string; title: string; kind: string; opened: boolean; studied: boolean; practised: boolean };
+export type StudyDay = { day: number; title: string; state: string; href: string; materials: number; mats?: PlanMaterial[] };
+/** A day the learner finished, on the IST date they finished it (docs/SCHEDULE_HISTORY_SPEC.md rule 13). */
+export type FinishedDay = StudyDay & { finishedOn: string };
 export type WeekItem =
   | { kind: 'live'; title: string; sessionKind: string; time: string; status: 'upcoming' | 'live' | 'ended'; href: string | null; cta: 'Join' | 'Watch recording' | null }
   | { kind: 'hackathon'; title: string; time: string }
-  | { kind: 'study'; title: string; day: number; href: string; materials: number };
+  | { kind: 'study'; title: string; day: number; href: string; materials: number; mats?: PlanMaterial[]; done?: boolean };
 
 const IST = 330 * 60_000;
 const DAY = 86_400_000;
@@ -23,12 +26,13 @@ const istParts = (t: number) => { const d = new Date(t + IST); return { day: d.g
 const clock = (t: number) => { const { h, m } = istParts(t); const h12 = h % 12 || 12; return `${h12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 const date = (t: number) => { const p = istParts(t); return `${p.day} ${p.month}`; };
 
-export function weekPlan(p: { now: Date; sessions: Session[]; hackathons: HackathonDates[]; studyDays: StudyDay[]; weekly?: Record<string, string> | null }) {
+export function weekPlan(p: { now: Date; sessions: Session[]; hackathons: HackathonDates[]; studyDays: StudyDay[]; finished?: FinishedDay[]; weekly?: Record<string, string> | null; anchor?: string }) {
   const now = p.now.getTime();
-  const start = weekStart(p.now);
+  // docs/SCHEDULE_HISTORY_SPEC.md: `anchor` (an IST date) picks the week; "now" still decides today, past and Join.
+  const start = weekStart(p.anchor ? new Date(`${p.anchor}T06:30:00Z`) : p.now);
   const end = start + 7 * DAY;
   const todayIdx = Math.floor((now - start) / DAY);
-  const days = NAMES.map((name, i) => ({ name, date: date(start + i * DAY), isToday: i === todayIdx, past: i < todayIdx, items: [] as WeekItem[] }));
+  const days = NAMES.map((name, i) => ({ iso: new Date(start + i * DAY + IST).toISOString().slice(0, 10), name, date: date(start + i * DAY), isToday: i === todayIdx, past: i < todayIdx, items: [] as WeekItem[] }));
   const slot = (t: number) => Math.floor((t - start) / DAY);
 
   const sessions = p.sessions.filter(s => !Number.isNaN(Date.parse(s.startsAt))).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
@@ -52,10 +56,11 @@ export function weekPlan(p: { now: Date; sessions: Session[]; hackathons: Hackat
   // Study plan: next unfinished days, one per weekday from today (AC-5).
   const todo = p.studyDays.filter(d => d.state !== 'done' && d.state !== 'skipped').sort((a, b) => a.day - b.day);
   let k = 0;
-  for (let i = Math.max(0, todayIdx); i < 5 && k < todo.length; i++) {
+  for (let i = todayIdx < 0 ? 7 : todayIdx; i < 5 && k < todo.length; i++) { // only in the week that contains today
     const d = todo[k++];
-    days[i].items.push({ kind: 'study', title: d.title, day: d.day, href: d.href, materials: d.materials });
+    days[i].items.push({ kind: 'study', title: d.title, day: d.day, href: d.href, materials: d.materials, ...(d.mats ? { mats: d.mats } : {}) });
   }
+  for (const d of p.finished ?? []) days.find(x => x.iso === d.finishedOn)?.items.push({ kind: 'study', title: d.title, day: d.day, href: d.href, materials: d.materials, mats: d.mats, done: true });
   const inWeek = days.flatMap(d => d.items);
   const live = inWeek.filter(i => i.kind === 'live').length;
   const study = inWeek.filter((i): i is Extract<WeekItem, { kind: 'study' }> => i.kind === 'study');

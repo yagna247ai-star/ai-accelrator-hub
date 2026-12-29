@@ -135,6 +135,9 @@
    "name": "reviews"
   },
   {
+   "name": "schedule"
+  },
+  {
    "name": "season-templates"
   },
   {
@@ -12025,6 +12028,45 @@
      },
      "403": {
       "description": "Signed in without permission."
+     }
+    }
+   }
+  },
+  "/api/v1/schedule": {
+   "get": {
+    "tags": [
+     "schedule"
+    ],
+    "operationId": "get_v1_schedule",
+    "summary": "GET schedule",
+    "description": "**Who may call it:** Signed in, with the `learn:self` permission.\n\nSource: `apps/web/app/api/v1/schedule/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "learn:self",
+    "x-rate-limit": {
+     "name": "schedule",
+     "max": 120,
+     "windowMs": 60000
+    },
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
      }
     }
    }

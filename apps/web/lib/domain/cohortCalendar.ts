@@ -44,7 +44,7 @@ const midnight = (iso: string) => Date.parse(`${iso}T00:00:00Z`) - IST; // IST m
 export const weekdayOf = (iso: string) => ((new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
 const at = (iso: string, time: string) => midnight(iso) + (Number(time.slice(0, 2)) * 60 + Number(time.slice(3))) * 60_000;
 const label12 = (time: string) => { const h = Number(time.slice(0, 2)); return `${h % 12 || 12}:${time.slice(3)} ${h < 12 ? 'AM' : 'PM'}`; };
-const dateLabel = (iso: string) => `${Number(iso.slice(8))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+export const dateLabel = (iso: string) => `${Number(iso.slice(8))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
 
 export type DayKind = 'class' | 'halfday' | 'holiday' | 'off' | 'before';
 export function dayKind(cal: Calendar, iso: string): DayKind {
@@ -75,12 +75,14 @@ export function cohortWeek(p: {
   attendance: Map<string, Mark>;               // by `${iso}:${blockKey}`
   peers?: Map<string, { done: number; total: number }>; // by `${levelCode}:${day}`
   sessions?: Session[]; hackathons?: HackathonDates[];
+  anchor?: string;                             // docs/SCHEDULE_HISTORY_SPEC.md: any IST date of the week to show; default is now
+  joinedOn?: string;                           // IST date the learner enrolled: earlier dates are never missed or counted
 }) {
   const now = p.now.getTime();
-  const start = weekStart(p.now);
+  const start = weekStart(p.anchor ? new Date(`${p.anchor}T06:30:00Z`) : p.now);
   const today = isoOf(now);
   // One-off sessions and hackathons (AC-9) reuse the v1.0 placement.
-  const extras = weekPlan({ now: p.now, sessions: p.sessions ?? [], hackathons: p.hackathons ?? [], studyDays: [] }).days.map(d => d.items as WeekItem[]);
+  const extras = weekPlan({ now: p.now, anchor: p.anchor, sessions: p.sessions ?? [], hackathons: p.hackathons ?? [], studyDays: [] }).days.map(d => d.items as WeekItem[]);
   const days = NAMES.map((name, i) => {
     const iso = isoOf(start + i * DAY);
     const kind = dayKind(p.calendar, iso);
@@ -100,10 +102,10 @@ export function cohortWeek(p: {
       };
     }) : [];
     const done = !!cd && (cd.state === 'done' || cd.state === 'skipped');
-    const state = kind !== 'class' || !cd ? null : done ? 'done' as const : iso < today ? 'missed' as const : iso === today ? 'today' as const : 'upcoming' as const;
+    const state = kind !== 'class' || !cd ? null : done ? 'done' as const : p.joinedOn && iso < p.joinedOn ? 'before' as const : iso < today ? 'missed' as const : iso === today ? 'today' as const : 'upcoming' as const;
     const peer = cd ? p.peers?.get(`${cd.levelCode}:${cd.day}`) : undefined;
     return {
-      iso, name, date: dateLabel(iso), isToday: iso === today, past, kind, state, blocks,
+      iso, name, date: dateLabel(iso), joined: !p.joinedOn || iso >= p.joinedOn, isToday: iso === today, past, kind, state, blocks,
       course: cd ? { levelCode: cd.levelCode, day: cd.day, title: cd.title, href: `/levels/${cd.levelCode}/days/${cd.day}` } : null,
       materials: cd ? p.materials.get(cd.contentId) ?? [] : [],
       // AC-8: counts only, only when at least half of a cohort of 5+ did it.
@@ -112,22 +114,32 @@ export function cohortWeek(p: {
     };
   });
   const classDays = days.filter(d => d.kind === 'class' && d.course);
-  const doneCount = classDays.filter(d => d.state === 'done').length;
   const missed = classDays.find(d => d.state === 'missed');
   const todayDay = classDays.find(d => d.state === 'today');
   const upcoming = classDays.find(d => d.state === 'upcoming');
   // AC-6: one next step — the earliest missed day, else today's, else the next class.
   const next = missed ? { why: 'catchup' as const, d: missed } : todayDay ? { why: 'today' as const, d: todayDay } : upcoming ? { why: 'next' as const, d: upcoming } : null;
-  const held = days.flatMap(d => d.blocks).filter(b => b.status !== 'upcoming');
   return {
     range: `${days[0].date} – ${days[6].date}`,
     days,
-    progress: { done: doneCount, total: classDays.length, pct: classDays.length ? Math.round((doneCount / classDays.length) * 100) : 0 },
-    attendance: { attended: held.filter(b => b.mark?.status === 'present').length, held: held.length },
+    ...totals(days),
     next: next ? { why: next.why, iso: next.d.iso, title: next.d.course!.title, day: next.d.course!.day, href: next.d.course!.href, materials: next.d.materials.length } : null,
   };
 }
 export type CohortWeekView = ReturnType<typeof cohortWeek>;
+export type CohortDay = CohortWeekView['days'][number];
+
+type Counted = { state: string | null; joined: boolean; blocks: { status: string; mark: Mark | null }[] };
+/** Days done and blocks attended over any run of days, a week or a month. Dates before the learner joined do not count. */
+export function totals(days: Counted[]) {
+  const cls = days.filter(d => d.state && d.state !== 'before');
+  const done = cls.filter(d => d.state === 'done').length;
+  const held = days.filter(d => d.joined).flatMap(d => d.blocks).filter(b => b.status !== 'upcoming');
+  return {
+    progress: { done, total: cls.length, pct: cls.length ? Math.round((done / cls.length) * 100) : 0 },
+    attendance: { attended: held.filter(b => b.mark?.status === 'present').length, held: held.length },
+  };
+}
 
 /** AC-7, the one rule the server and the week view share: a learner may check in to a block of a class date from 15 minutes before it starts until the end of the next day. */
 export function checkInOpen(cal: Calendar, iso: string, blockKey: string, now: Date): boolean {

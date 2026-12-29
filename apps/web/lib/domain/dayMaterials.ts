@@ -9,6 +9,7 @@ import { audit, notify, notifyMany } from '@/lib/server/audit';
 import { badRequest, forbidden, notFound } from '@/lib/server/errors';
 import { normaliseShareUrl } from './linkHealthCore';
 import { probeLink, shareHelp } from './proofRelevance';
+import { calendarOf } from './cohortWeek';
 import { copyUrl, detectKind, matchingDays, materialProblem, materialSchema, MAX_PER_DAY, type Kind } from './dayMaterialsCore';
 
 export const canManageMaterials = (ctx: Ctx) => hasPerm(ctx, 'materials:manage') || hasPerm(ctx, 'content:manage');
@@ -38,11 +39,16 @@ async function tellLearners(tenantId: string, journeyId: string, day: number, le
   await notifyMany(prisma, tenantId, learners.map(l => l.userId), 'day_material_added', { title: `New material for Day ${day}`, body: `“${title}”: open it on the day page and practise.`, href: `/levels/${levelCode}/days/${day}`, tone: 'info' });
 }
 
-/** Staff can always open; a learner can when the day's level is open for them (same rule as the day page). */
+/**
+ * Staff can always open; a learner can when the day's level is open for them (same rule as the day page), or when their
+ * cohort has a class calendar: its schedule shows every week's materials (docs/SCHEDULE_HISTORY_SPEC.md rule 8a).
+ * This opens materials only; day pages, activities, proofs and XP keep their locks.
+ */
 async function canOpen(ctx: Ctx, c: { levelId: string; level: { journeyId: string } }) {
   if (canManageMaterials(ctx)) return true;
-  const e = await prisma.enrollment.findFirst({ where: { tenantId: ctx.tenantId, userId: ctx.userId, journeyId: c.level.journeyId, state: { in: ['active', 'completed'] } }, select: { id: true } });
+  const e = await prisma.enrollment.findFirst({ where: { tenantId: ctx.tenantId, userId: ctx.userId, journeyId: c.level.journeyId, state: { in: ['active', 'completed'] } }, select: { id: true, cohort: { select: { schedule: true } } } });
   if (!e) return false;
+  if (e.cohort && calendarOf(e.cohort.schedule)) return true;
   const p = await prisma.progress.findUnique({ where: { enrollmentId_levelId: { enrollmentId: e.id, levelId: c.levelId } }, select: { state: true } });
   return !!p && p.state !== 'locked';
 }

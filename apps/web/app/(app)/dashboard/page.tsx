@@ -7,9 +7,9 @@ import { journeyOverview, levelState } from '@/lib/domain/journey';
 import { learnerTitle, starsText } from '@/lib/domain/levelTitles';
 import { RECOVERY_QUIZ } from '@/lib/domain/streak';
 import { StreakRecovery } from '@/components/learn/StreakRecovery';
-import { ThisWeek } from '@/components/learn/ThisWeek';
-import { learnerWeek } from '@/lib/domain/cohortWeek';
-import { CohortWeek } from '@/components/learn/CohortWeek';
+import { currentLevel, learnerSchedule } from '@/lib/domain/cohortWeek';
+import { parseScheduleQuery } from '@/lib/domain/scheduleCore';
+import { ScheduleCard } from '@/components/learn/ScheduleCard';
 import { LevelRibbon } from '@/components/learn/LevelRibbon';
 import { getProfile } from '@/lib/domain/profile';
 import { hiddenModules } from '@/lib/domain/customize';
@@ -27,16 +27,15 @@ function stars(n: number, seed: number) {
   return Array.from({ length: n }, (_, i) => { const size = r() < 0.15 ? 2.5 : r() < 0.5 ? 1.5 : 1; return <span key={i} className={`star${r() < 0.45 ? ' tw' : ''}`} style={{ left: `${r() * 100}%`, top: `${r() * 100}%`, width: size, height: size, ['--o' as string]: (0.2 + r() * 0.6).toFixed(2), ['--d' as string]: `${(3 + r() * 4).toFixed(1)}s` }} />; });
 }
 
-async function Dashboard() {
-  const ctx = await requireCtx();
+async function Dashboard({ searchParams }: { searchParams: Promise<{ view?: string; date?: string }> }) {
+  const [ctx, query] = await Promise.all([requireCtx(), searchParams]);
   if (!isLearner(ctx)) redirect(hasPerm(ctx, 'analytics:read') ? '/admin' : hasPerm(ctx, 'review:read') ? '/review' : '/settings');
   const [sum, journey, lb, profile, t] = await Promise.all([learnerSummary(ctx), journeyOverview(ctx), leaderboard(ctx, 'cohort'), getProfile(ctx), getT()]);
   // "You asked, we built": only when Idea Lab is on and an idea shipped this month. A failure here never breaks the dashboard.
   const built = isOff(await hiddenModules(ctx.tenantId), 'feedback.ideas') ? [] : await shippedThisMonth(ctx).catch(() => []);
   // The furthest level the learner has opened: with free progression, Level 1 can stay "submitted" while Level 2 is open.
-  const opened = journey.levels.filter(l => l.state !== 'locked');
-  const current = [...opened].reverse().find(l => l.state !== 'approved') ?? opened[opened.length - 1] ?? journey.levels[0];
-  const [st, week] = await Promise.all([levelState(ctx, current.code), learnerWeek(ctx, { id: current.id, code: current.code }).catch(() => null)]);
+  const current = currentLevel(journey.levels);
+  const [st, week] = await Promise.all([levelState(ctx, current.code), learnerSchedule(ctx, { id: current.id, code: current.code }, parseScheduleQuery(query)).catch(() => null)]);
   const acts = st.locked ? [] : st.activities;
   const done = acts.filter(a => a.state === 'completed').length;
   const next = acts.find(a => ['available', 'needs_changes'].includes(a.state)) || acts.find(a => a.state === 'in_review');
@@ -78,7 +77,7 @@ async function Dashboard() {
             <div className="small">{tt.isMax ? <Tr>Top title of this course. Brilliant work!</Tr> : <><Tr>Next:</Tr> <b><Tv v={tt.next ?? ''} /></b> · {t('{n} level(s) to go', { n: tt.levelsToNext })}</>}</div>
           </section>); })()}
 
-        {week?.kind === 'cohort' ? <CohortWeek w={JSON.parse(JSON.stringify(week.w))} /> : week?.kind === 'plan' ? <ThisWeek w={week.w} /> : null}
+        {week && <ScheduleCard s={JSON.parse(JSON.stringify(week))} />}
 
         <section className="card card-pad span-6 stack gap-12" id="streak" aria-labelledby="stT">
           <h2 className="section-label" id="stT">{t('Streak')}</h2>
