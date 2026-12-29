@@ -11,6 +11,7 @@ import { journeyOverview } from '@/lib/domain/journey';
 import { profileBadge } from '@/lib/domain/levelTitles';
 import { areaStandings } from '@/lib/domain/standings';
 import { myAreaCrown } from '@/lib/domain/standingsCore';
+import { proofChecks } from '@/lib/domain/proofConfirm';
 import { Shell, type NavItem } from '@/components/app/Shell';
 import { isGuest, guestPathAllowed, guestNav } from '@/lib/domain/hackathonGuestCore';
 
@@ -54,6 +55,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     nav.push({ href: '/review', label: 'Review Queue', icon: 'inbox', group: 'Review', count: pending });
     const labPending = await prisma.agentLabRun.count({ where: { tenantId: ctx.tenantId, state: 'submitted', userId: { not: ctx.userId } } });
     nav.push({ href: '/review/agent-lab', label: 'Agent Lab Proofs', icon: 'shield', group: 'Review', count: labPending });
+    const proofsOpen = (await proofChecks(ctx)).length; // docs/PROOF_CONFIRM_SPEC.md
+    nav.push({ href: '/review/proofs', label: 'Screenshot Proofs', icon: 'shield', group: 'Review', count: proofsOpen });
     const helpOpen = await prisma.helpRequest.count({ where: { tenantId: ctx.tenantId, state: 'open', learnerId: { not: ctx.userId } } });
     nav.push({ href: '/review/help', label: 'Help Requests', icon: 'lifebuoy', group: 'Review', count: helpOpen });
   }

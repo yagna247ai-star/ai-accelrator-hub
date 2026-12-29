@@ -5,7 +5,7 @@ import { requirePerm } from '@/lib/server/context';
 import { completeDay, skipDay } from '@/lib/domain/journey';
 // A day page: done (every step ticked + a screenshot) or skipped (no points, can be finished later).
 const schema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('done'), steps: z.array(z.boolean()).max(20), fileId: z.string().max(40) }),
+  z.object({ action: z.literal('done'), steps: z.array(z.boolean()).max(20), fileId: z.string().max(40), confirmed: z.boolean().optional() }),
   z.object({ action: z.literal('skip') }),
 ]);
 export const POST = route(async (req: NextRequest, p) => {

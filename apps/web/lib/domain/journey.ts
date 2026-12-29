@@ -4,7 +4,7 @@
  */
 import { prisma } from '@/lib/prisma';
 import type { Ctx } from '@/lib/server/context';
-import { badRequest, conflict, forbidden, notFound } from '@/lib/server/errors';
+import { AppError, badRequest, conflict, forbidden, notFound } from '@/lib/server/errors';
 import { audit, notify } from '@/lib/server/audit';
 import { notEnrolled } from './enrolmentErrors';
 import { awardXp } from './xp';
@@ -17,7 +17,9 @@ import { createHash } from 'crypto';
 import { readTable, validateDataset, DatasetError, type DatasetReport, type DatasetSchema } from './daDomains/datasetCheck';
 import { checkAll, checkAnswer, judgeAnswers } from './answerQuality';
 import { normaliseShareUrl } from './linkHealthCore';
-import { proofLinkProblem, linkUsedByOthers, linkPrivateProblem, reusedShot, screenshotOffTopic } from './proofRelevance';
+import { proofLinkProblem, linkUsedByOthers, linkPrivateProblem, reusedShot, checkShot } from './proofRelevance';
+import { PROOF_MISMATCH, type FlagSource, type ShotVerdict } from './proofConfirmCore';
+import { flagProof, recordRejection, rejectionFor, type ProofPlace } from './proofConfirm';
 import { fileBytes } from './files';
 import { doText, validateStep, stepPoints, stepsFinished, learnerStep, type GuidedStep, type StepState } from './guidedSteps';
 import { DAY_XP, dayStepsFrom, finished, levelComplete, moveOnMessage } from './levelFlowRules';
@@ -194,8 +196,11 @@ export async function completeActivity(ctx: Ctx, code: string, idx: number, payl
     if ((f.width ?? 0) < minW || (f.height ?? 0) < minH) throw badRequest(`The screenshot is too small to read (${f.width ?? '?'}×${f.height ?? '?'}). Use at least ${minW}×${minH} pixels.`, { fileId: 'Too small to read.' });
     const ticks = Array.isArray(payload.checklist) ? payload.checklist : [];
     if (ticks.length !== cfg.checklist.length || !ticks.every((x: unknown) => x === true)) throw badRequest('Confirm every item in the checklist.', { checklist: 'Tick every item.' });
-    await rejectIrrelevantShot(ctx, f, `${act.title}. It should show: ${(Array.isArray(cfg.shows) ? cfg.shows : []).join('; ')}`);
-    return markComplete(ctx, st, act, { fileId: f.id, width: f.width, height: f.height, submittedAt: new Date().toISOString() });
+    const at: ProofPlace = { level: code, place: `act:${idx}`, title: act.title };
+    const flag = await checkProofShot(ctx, f, `${act.title}. It should show: ${(Array.isArray(cfg.shows) ? cfg.shows : []).join('; ')}`, at, payload.confirmed === true);
+    const r = await markComplete(ctx, st, act, { fileId: f.id, width: f.width, height: f.height, submittedAt: new Date().toISOString() });
+    await flagShot(ctx, f.id, at, flag);
+    return r;
   }
   if (cfg.kind === 'dataset') throw badRequest('Upload your CSV or Excel file to the dataset check.');
   throw badRequest('Unsupported activity.');
@@ -362,13 +367,14 @@ async function loadDay(ctx: Ctx, code: string, day: number) {
 }
 
 /** Mark a day done: every step ticked and one screenshot of the learner's own work. Earns DAY_XP once. */
-export async function completeDay(ctx: Ctx, code: string, day: number, p: { steps?: unknown; fileId?: unknown }) {
+export async function completeDay(ctx: Ctx, code: string, day: number, p: { steps?: unknown; fileId?: unknown; confirmed?: boolean }) {
   const { st, page, prev } = await loadDay(ctx, code, day);
   if (guidedStepsOf(page.payload)) throw badRequest('This day is done step by step: complete or skip each step.');
   const steps = dayStepsFrom(String(parseCfg(page.payload).body || ''));
   const ticks = Array.isArray(p.steps) ? p.steps : [];
   if (steps.length && (ticks.length !== steps.length || !ticks.every(x => x === true))) throw badRequest('Tick every step you completed.', { steps: 'Tick every step, or skip the day.' });
-  const f = await verifyShot(ctx, code, p.fileId, `${page.title ?? `Day ${day}`}: the learner's own work for this day`);
+  const at: ProofPlace = { level: code, place: `day:${day}`, title: page.title ?? `Day ${day}` };
+  const f = await verifyShot(ctx, code, p.fileId, `${at.title}: the learner's own work for this day${steps.length ? `. The day's steps, any of which may be shown: ${steps.join('; ').slice(0, 1500)}` : ''}`, at, p.confirmed === true);
   const first = prev?.state !== 'done';
   const xp = await prisma.$transaction(async tx => {
     await tx.dayProgress.upsert({ where: { enrollmentId_levelId_day: { enrollmentId: st.progress.enrollmentId, levelId: st.level.id, day } }, update: { state: 'done', steps: JSON.stringify(ticks), fileId: f.id, ...(first ? { completedAt: new Date() } : {}) }, create: { tenantId: ctx.tenantId, enrollmentId: st.progress.enrollmentId, levelId: st.level.id, userId: ctx.userId, day, state: 'done', steps: JSON.stringify(ticks), fileId: f.id, completedAt: new Date() } });
@@ -385,6 +391,7 @@ export async function completeDay(ctx: Ctx, code: string, day: number, p: { step
     await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'day.completed', resourceType: 'Level', resourceId: st.level.id, after: { day, fileId: f.id, xp: amount } });
     return amount;
   });
+  await flagShot(ctx, f.id, at, f.flag);
   const advanced = await advanceIfComplete(ctx.tenantId, st.progress.id);
   return { done: true, xp, first, advanced };
 }
@@ -402,24 +409,41 @@ export async function skipDay(ctx: Ctx, code: string, day: number) {
 }
 
 /** The learner's own screenshot, uploaded on this level, readable. */
-async function verifyShot(ctx: Ctx, code: string, fileIdRaw: unknown, what: string) {
+async function verifyShot(ctx: Ctx, code: string, fileIdRaw: unknown, what: string, at: ProofPlace, confirmed: boolean) {
   const fileId = typeof fileIdRaw === 'string' ? fileIdRaw : '';
   const f = fileId ? await prisma.file.findFirst({ where: { id: fileId, tenantId: ctx.tenantId, ownerId: ctx.userId } }) : null;
   if (!f || !f.mime.startsWith('image/')) throw badRequest('Upload a screenshot of your work (PNG, JPG or WebP).', { fileId: 'Upload your screenshot.' });
   if (f.avStatus === 'infected') throw badRequest('That file failed the security check. Upload a different screenshot.');
   if (f.entityType !== 'level_evidence' || f.entityId !== code) throw badRequest('Upload the screenshot from this page.', { fileId: 'Upload it here.' });
   if ((f.width ?? 0) < 640 || (f.height ?? 0) < 360) throw badRequest(`The screenshot is too small to read (${f.width ?? '?'}×${f.height ?? '?'}). Use at least 640×360 pixels.`, { fileId: 'Too small to read.' });
-  await rejectIrrelevantShot(ctx, f, what);
-  return f;
+  return { id: f.id, flag: await checkProofShot(ctx, f, what, at, confirmed) };
 }
 
-/** Irrelevant screenshots are rejected straight away: someone else's image, one already used for another step, or (with AI) not this work. */
-async function rejectIrrelevantShot(ctx: Ctx, f: { id: string; sha256: string | null; mime: string; s3Key: string; bucket: string }, what: string) {
+/**
+ * Someone else's image, or one already used for another step, is always refused. When the AI says the image does not show
+ * this work, the learner may overrule it (confirmed) after seeing the image and the reason. Returns what staff should
+ * look at, if anything; the caller saves the proof first, then flags it (docs/PROOF_CONFIRM_SPEC.md).
+ */
+async function checkProofShot(ctx: Ctx, f: { id: string; sha256: string | null; mime: string; s3Key: string; bucket: string }, what: string, at: ProofPlace, confirmed: boolean): Promise<ShotFlag> {
   const reused = await reusedShot(ctx, f);
   if (reused) throw badRequest(reused, { fileId: reused });
+  if (confirmed) {
+    const reason = await rejectionFor(ctx, f.id, at);
+    if (reason !== null) return { source: 'learner', reason };
+  }
   const bytes = await fileBytes(f).catch(() => null);
-  const off = bytes ? await screenshotOffTopic(bytes, f.mime, what) : null;
-  if (off) throw badRequest(off, { fileId: off });
+  const v: ShotVerdict = bytes ? await checkShot(bytes, f.mime, what) : { kind: 'unchecked' };
+  if (v.kind === 'mismatch') {
+    await recordRejection(ctx, f.id, at, v.feedback);
+    throw new AppError(422, PROOF_MISMATCH, `This screenshot does not look like your work for this step. ${v.feedback}`.trim(), { proofId: f.id });
+  }
+  if (v.kind === 'unsure') return { source: 'unsure', reason: v.feedback };
+  return v.kind === 'unchecked' ? { source: 'unchecked', reason: '' } : null;
+}
+type ShotFlag = { source: FlagSource; reason: string } | null;
+/** After the proof is saved. A failure here never undoes the learner's save. */
+async function flagShot(ctx: Ctx, fileId: string, at: ProofPlace, flag: ShotFlag) {
+  if (flag) await flagProof(ctx, fileId, at, flag.source, flag.reason).catch(e => console.error('proof flag failed', e));
 }
 
 /* ---------- guided steps: concept → do → check → points, one step at a time ---------- */
@@ -439,7 +463,7 @@ export async function guidedDay(ctx: Ctx, code: string, day: number) {
 }
 
 /** Do one step: checked against its rule, points awarded once. The day is done when every step is done or skipped. */
-export async function completeStep(ctx: Ctx, code: string, day: number, i: number, input: { answer?: unknown; paste?: unknown; fileId?: unknown; skip?: boolean }) {
+export async function completeStep(ctx: Ctx, code: string, day: number, i: number, input: { answer?: unknown; paste?: unknown; fileId?: unknown; skip?: boolean; confirmed?: boolean }) {
   const { st, page, prev } = await loadDay(ctx, code, day);
   const steps = guidedStepsOf(page.payload);
   if (!steps) throw badRequest('This day has no guided steps.');
@@ -450,14 +474,26 @@ export async function completeStep(ctx: Ctx, code: string, day: number, i: numbe
   const states: (StepState | null)[] = prev?.state === 'skipped' && !saved.length ? steps.map(() => ({ s: 'skipped' as const, xp: 0, at: '' }))
     : prev?.state === 'done' && !saved.length ? steps.map(() => ({ s: 'done' as const, xp: 0, at: '' })) : statesOf(prev?.steps);
   const firstOpen = steps.findIndex((_, k) => !states[k]);
-  if (states[i]?.s === 'done') throw conflict('This step is already done.');
-  if (firstOpen !== -1 && i > firstOpen) throw forbidden('Finish or skip the earlier steps first.');
+  // A finished screenshot step takes a better screenshot; its points and state stay as they are.
+  const replacing = states[i]?.s === 'done' && steps[i].check.kind === 'screenshot' && !input.skip && !!input.fileId;
+  if (states[i]?.s === 'done' && !replacing) throw conflict('This step is already done.');
+  if (!replacing && firstOpen !== -1 && i > firstOpen) throw forbidden('Finish or skip the earlier steps first.');
   const step = steps[i];
-  let fileId: string | undefined;
+  let fileId: string | undefined; let flag: ShotFlag = null;
+  const at: ProofPlace = { level: code, place: `step:${day}:${i}`, title: `Day ${day}, ${step.title}` };
   if (!input.skip) {
-    if (step.check.kind === 'screenshot') fileId = (await verifyShot(ctx, code, input.fileId, `${step.title}: ${step.check.prompt}. ${step.do.map(doText).join(' ')}`)).id;
+    if (step.check.kind === 'screenshot') ({ id: fileId, flag } = await verifyShot(ctx, code, input.fileId, `${step.title}: ${step.check.prompt}. ${step.do.map(doText).join(' ')}`, at, input.confirmed === true));
     const r = validateStep(step, { answer: typeof input.answer === 'string' ? input.answer : undefined, paste: typeof input.paste === 'string' ? input.paste : undefined, fileOk: !!fileId });
     if (!r.ok) throw badRequest(r.reason, { step: r.reason });
+  }
+  if (replacing && fileId) {
+    const next = states.map((s, k) => (k === i && s ? { ...s, fileId } : s));
+    await prisma.$transaction(async tx => {
+      await tx.dayProgress.update({ where: { enrollmentId_levelId_day: { enrollmentId: st.progress.enrollmentId, levelId: st.level.id, day } }, data: { steps: JSON.stringify(next) } });
+      await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'step.proof_replaced', resourceType: 'Level', resourceId: st.level.id, after: { day, step: i, fileId } });
+    });
+    await flagShot(ctx, fileId, at, flag);
+    return { xp: 0, dayDone: prev?.state === 'done', fileId, advanced: null };
   }
   const pts = input.skip ? 0 : stepPoints(step);
   const out = await prisma.$transaction(async tx => {
@@ -477,6 +513,7 @@ export async function completeStep(ctx: Ctx, code: string, day: number, i: numbe
     await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: input.skip ? 'step.skipped' : 'step.completed', resourceType: 'Level', resourceId: st.level.id, after: { day, step: i, xp } });
     return { xp, dayDone: allDone };
   });
+  if (fileId) await flagShot(ctx, fileId, at, flag);
   const advanced = out.dayDone ? await advanceIfComplete(ctx.tenantId, st.progress.id) : null;
-  return { ...out, advanced };
+  return { ...out, fileId, advanced };
 }

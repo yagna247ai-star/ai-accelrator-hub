@@ -117,6 +117,9 @@
    "name": "projects"
   },
   {
+   "name": "proof-checks"
+  },
+  {
    "name": "proof-page"
   },
   {
@@ -8944,6 +8947,9 @@
           "items": {
            "type": "boolean"
           }
+         },
+         "confirmed": {
+          "type": "boolean"
          }
         }
        }
@@ -9180,6 +9186,9 @@
            "fileId": {
             "type": "string",
             "maxLength": 40
+           },
+           "confirmed": {
+            "type": "boolean"
            }
           },
           "required": [
@@ -9289,6 +9298,9 @@
           "maxLength": 40
          },
          "skip": {
+          "type": "boolean"
+         },
+         "confirmed": {
           "type": "boolean"
          }
         }
@@ -11308,6 +11320,76 @@
        "schema": {
         "type": "object",
         "description": "JSON body (see the route source)."
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/proof-checks/{fileId}": {
+   "post": {
+    "tags": [
+     "proof-checks"
+    ],
+    "operationId": "post_v1_proof_checks_fileId",
+    "summary": "POST proof-checks/{fileId}",
+    "description": "**Who may call it:** Signed in, with the `review:decide` permission.\n\nSource: `apps/web/app/api/v1/proof-checks/[fileId]/route.ts`",
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "x-permission": "review:decide",
+    "x-rate-limit": {
+     "name": "proof-check",
+     "max": 120,
+     "windowMs": 60000
+    },
+    "parameters": [
+     {
+      "name": "fileId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success (JSON)."
+     },
+     "400": {
+      "description": "Invalid input: `{ error, fields }` with a message per field."
+     },
+     "401": {
+      "description": "Not signed in."
+     },
+     "403": {
+      "description": "Signed in without permission."
+     },
+     "429": {
+      "description": "Too many requests."
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "ok": {
+          "type": "boolean"
+         },
+         "note": {
+          "type": "string",
+          "maxLength": 500
+         }
+        },
+        "required": [
+         "ok"
+        ]
        }
       }
      }

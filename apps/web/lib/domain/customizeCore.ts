@@ -24,6 +24,7 @@ export const MODULES: Mod[] = [
     { key: 'tools.profile-site', label: 'Profile to Web Page', path: '/tools/profile-site' }] },
   { key: 'review', label: 'Review', info: 'The review queue, Agent Lab proofs and help requests.', subs: [
     { key: 'review.queue', label: 'Review Queue', path: '/review' }, { key: 'review.agent-lab', label: 'Agent Lab Proofs', path: '/review/agent-lab' },
+    { key: 'review.proofs', label: 'Screenshot Proofs', path: '/review/proofs' },
     { key: 'review.help', label: 'Help Requests', path: '/review/help' }] },
   { key: 'content', label: 'Content', info: 'Day materials, content review and the Journey Builder.', subs: [
     { key: 'content.materials', label: 'Day materials', path: '/admin/materials' }, { key: 'content.review', label: 'Content review', path: '/admin/content' },

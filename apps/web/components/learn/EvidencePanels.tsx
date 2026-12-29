@@ -10,6 +10,8 @@ import { CheckCircle2, FileSpreadsheet, ImageUp, XCircle } from 'lucide-react';
 import { Tr } from '@/components/i18n/Tr';
 import { useT } from '@/components/i18n/I18nProvider';
 import { Tv } from '@/components/i18n/Tv';
+import { ProofConfirm, SavedProof, usePreview } from '@/components/learn/ProofConfirm';
+import { PROOF_MISMATCH } from '@/lib/domain/proofConfirmCore';
 
 type Act = { idx: number; state: string; xp: number; config: any; data: any };
 type Props = { a: Act; code: string; onDone: (msg: string) => void };
@@ -77,22 +79,30 @@ export function ScreenshotPanel({ a, code, onDone }: Props) {
   const t = useT();
   const c = a.config;
   const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState('');
+  const preview = usePreview(file);
+  const [confirmed, setConfirmed] = useState(false);
+  const [rejected, setRejected] = useState<{ fileId: string; reason: string } | null>(null); // the AI check said no; the learner may overrule it
   const [ticks, setTicks] = useState<boolean[]>(c.checklist.map(() => false));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  async function submit() {
+  async function submit(overrule = false) {
     if (!file) return;
     setBusy(true); setErr('');
     try {
-      const fd = new FormData(); fd.append('file', file); fd.append('entityType', 'level_evidence'); fd.append('entityId', code);
-      const up = await fetch('/api/v1/files', { method: 'POST', body: fd, credentials: 'same-origin' });
-      const uj = await readJson(up);
-      if (!up.ok) { setErr(errorOf(uj, 'The screenshot could not be uploaded.')); return; }
-      const r = await fetch(`/api/v1/levels/${code}/activities/${a.idx}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fileId: uj.id, checklist: ticks }) });
+      let fileId = overrule ? rejected?.fileId : undefined;
+      if (!fileId) {
+        const fd = new FormData(); fd.append('file', file); fd.append('entityType', 'level_evidence'); fd.append('entityId', code);
+        const up = await fetch('/api/v1/files', { method: 'POST', body: fd, credentials: 'same-origin' });
+        const uj = await readJson(up);
+        if (!up.ok) { setErr(errorOf(uj, 'The screenshot could not be uploaded.')); return; }
+        fileId = String(uj.id);
+      }
+      const r = await fetch(`/api/v1/levels/${code}/activities/${a.idx}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fileId, checklist: ticks, ...(overrule ? { confirmed: true } : {}) }) });
       const j = await readJson(r);
+      if (j?.error?.code === PROOF_MISMATCH && j.error.details?.proofId) { setRejected({ fileId: j.error.details.proofId, reason: j.error.message }); return; }
       if (!r.ok) { setErr(errorOf(j, 'The screenshot was not accepted.')); return; }
+      setFile(null); setConfirmed(false); setRejected(null);
       if (j.first) onDone(`Screenshot evidence accepted${j.xp ? ` · +${j.xp} XP` : ''}. A reviewer can see it with your proof.`);
       else onDone('Screenshot updated.');
     } catch { setErr('Could not reach the server. Check your connection and try again.'); }
@@ -105,13 +115,14 @@ export function ScreenshotPanel({ a, code, onDone }: Props) {
     <label className="card card-pad row gap-12 wrap" style={{ alignItems: 'center', cursor: 'pointer' }}>
       <ImageUp size={22} aria-hidden="true" />
       <span style={{ flex: 1, minWidth: 200 }}><b>{file ? file.name : <Tr>Choose your screenshot</Tr>}</b><span className="muted xs" style={{ display: 'block' }}><Tr>PNG, JPG or WebP, at least</Tr> <Tv v={c.minWidth} />×<Tv v={c.minHeight} /> <Tr>pixels. Hide passwords and access tokens first.</Tr></span></span>
-      <input type="file" accept="image/png,image/jpeg,image/webp" aria-label={t('Screenshot file')} onChange={e => { const f = e.target.files?.[0] ?? null; setFile(f); setErr(''); if (preview) URL.revokeObjectURL(preview); setPreview(f ? URL.createObjectURL(f) : ''); }} />
+      <input type="file" style={{ maxWidth: '100%' }} accept="image/png,image/jpeg,image/webp" aria-label={t('Screenshot file')} onChange={e => { const f = e.target.files?.[0] ?? null; setFile(f); setErr(''); setConfirmed(false); setRejected(null); }} />
     </label>
-    {preview && <img src={preview} alt={t('Preview of your screenshot')} style={{ maxWidth: '100%', maxHeight: 320, objectFit: 'contain', borderRadius: 12, border: '1px solid var(--border)' }} />}
+    {a.data?.fileId && !file && <SavedProof fileId={a.data.fileId} />}
+    <ProofConfirm preview={preview} shows={c.shows} confirmed={confirmed} onConfirm={setConfirmed} problem={rejected?.reason ?? ''} onOverrule={() => submit(true)} busy={busy} />
     <fieldset className="stack gap-8" style={{ border: 0, padding: 0 }}><legend className="h3" style={{ marginBottom: 8 }}><Tr>Before you submit</Tr></legend>
       {c.checklist.map((x: string, i: number) => <label key={x} className="row gap-12 small"><input type="checkbox" checked={ticks[i]} onChange={e => setTicks(t => t.map((v, k) => k === i ? e.target.checked : v))} /><Tv v={x} /></label>)}
     </fieldset>
     {err && <p className="field-err" role="alert"><Tv v={err} /></p>}
-    <div><button className="btn btn-gold" type="button" disabled={!file || !ticks.every(Boolean) || busy} onClick={submit}>{busy ? <Tr>Uploading…</Tr> : <Tr>Submit screenshot</Tr>}</button></div>
+    <div><button className="btn btn-gold" type="button" disabled={!file || !confirmed || !!rejected || !ticks.every(Boolean) || busy} onClick={() => submit()}>{busy ? <Tr>Uploading…</Tr> : <Tr>Submit screenshot</Tr>}</button></div>
   </div>);
 }

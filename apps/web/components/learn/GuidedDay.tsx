@@ -12,6 +12,8 @@ import { pythonOf } from '@/lib/learn/pyRunCore';
 import { api, ApiError } from '@/lib/client/api';
 import { useT } from '@/components/i18n/I18nProvider';
 import { Tv } from '@/components/i18n/Tv';
+import { ProofConfirm, SavedProof, usePreview } from '@/components/learn/ProofConfirm';
+import { PROOF_MISMATCH } from '@/lib/domain/proofConfirmCore';
 import { moveOnText } from '@/lib/domain/levelFlowRules';
 import { STEP_POINTS, hasOsItems, type GuidedStep, type StepOS, type StepState } from '@/lib/domain/guidedSteps';
 
@@ -76,14 +78,18 @@ function StepBody({ code, day, i, step, state, isCurrent, onSaved, os }: { code:
   const [text, setText] = useState(state?.answer ?? state?.paste ?? '');
   const [file, setFile] = useState<File | null>(null);
   const [ticked, setTicked] = useState(false);
+  const preview = usePreview(file);
+  const [confirmed, setConfirmed] = useState(false);
+  const [rejected, setRejected] = useState<{ fileId: string; reason: string } | null>(null); // the AI check said no; the learner may overrule it
+  const replaceable = state?.s === 'done' && step.check.kind === 'screenshot'; // a finished screenshot step takes a better screenshot
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const c = step.check;
 
-  const send = async (skip = false) => {
+  const send = async (skip = false, overrule = false) => {
     setBusy(true); setErr('');
     try {
-      let fileId: string | undefined;
-      if (!skip && c.kind === 'screenshot') {
+      let fileId = overrule ? rejected?.fileId : undefined;
+      if (!skip && !fileId && c.kind === 'screenshot') {
         if (!file) { setErr(t('Upload a screenshot of your work for this step.')); return; }
         const fd = new FormData(); fd.append('file', file); fd.append('entityType', 'level_evidence'); fd.append('entityId', code);
         const up = await fetch('/api/v1/files', { method: 'POST', body: fd, credentials: 'same-origin' });
@@ -91,10 +97,14 @@ function StepBody({ code, day, i, step, state, isCurrent, onSaved, os }: { code:
         if (!up.ok) { setErr(uj?.error?.message || t('The screenshot could not be uploaded.')); return; }
         fileId = uj.id;
       }
-      const body = skip ? { skip: true } : c.kind === 'answer' ? { answer: text } : c.kind === 'paste' ? { paste: text } : c.kind === 'screenshot' ? { fileId } : {};
+      const body = skip ? { skip: true } : c.kind === 'answer' ? { answer: text } : c.kind === 'paste' ? { paste: text } : c.kind === 'screenshot' ? { fileId, ...(overrule ? { confirmed: true } : {}) } : {};
       const r = await api<{ xp: number; advanced: Advanced }>(`/api/v1/levels/${code}/days/${day}/steps/${i}`, { body });
-      onSaved(i, { s: skip ? 'skipped' : 'done', xp: r.xp, at: new Date().toISOString() }, r.advanced);
-    } catch (e) { setErr(e instanceof ApiError ? e.message : t('Could not reach the server. Try again.')); }
+      setFile(null); setConfirmed(false); setRejected(null);
+      onSaved(i, { s: skip ? 'skipped' : 'done', xp: replaceable ? state.xp : r.xp, at: new Date().toISOString(), ...(fileId ? { fileId } : {}) }, r.advanced);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === PROOF_MISMATCH && e.details?.proofId) setRejected({ fileId: e.details.proofId, reason: e.message });
+      else setErr(e instanceof ApiError ? e.message : t('Could not reach the server. Try again.'));
+    }
     finally { setBusy(false); }
   };
 
@@ -109,16 +119,19 @@ function StepBody({ code, day, i, step, state, isCurrent, onSaved, os }: { code:
       {isCurrent && pythonOf(step) && <PyRunner step={step} code={pythonOf(step)!} onUseOutput={out => setText(out.trim())} />}
       {!!step.see?.length && <div><b className="small">{t('You should see')}</b><div className="stack gap-6" style={{ marginTop: 6 }}>{step.see.map((x, k) => <div key={k} className="small"><Tv v={x.text} />{x.sample && <TermBlock text={x.sample} output label={t('Example of a working result')} />}</div>)}</div></div>}
       {!!step.fix?.length && <details className="stuck-toggle"><summary className="small"><LifeBuoy size={14} aria-hidden="true" /> {t('Stuck? Common problems and fixes')}</summary><ul className="small" style={{ margin: '8px 0 0', paddingLeft: 18, display: 'grid', gap: 8 }}>{step.fix.map((f, k) => <li key={k}><b><Tv v={f.problem} />:</b> <Tv v={f.solution} />{f.cmd && <TermBlock text={f.cmd} lang={f.lang} />}</li>)}</ul></details>}
-      {state?.s === 'done' && !isCurrent ? <p className="callout ok small" style={{ margin: 0 }}><CheckCircle2 size={15} /><span>{t('Done · +{xp} points', { xp: state.xp })}</span></p> : (
+      {state?.s === 'done' && !isCurrent && <p className="callout ok small" style={{ margin: 0 }}><CheckCircle2 size={15} /><span>{t('Done · +{xp} points', { xp: state.xp })}</span></p>}
+      {state?.fileId && !file && <SavedProof fileId={state.fileId} />}
+      {(state?.s !== 'done' || isCurrent || replaceable) && (
         <div className="stack gap-8">
           <b className="small">{t('Check')}: <Tv v={c.prompt} /></b>
           {c.kind === 'tick' && <label className="row gap-8 small" style={{ alignItems: 'center' }}><input type="checkbox" checked={ticked} onChange={e => setTicked(e.target.checked)} disabled={busy} /> {t('I did this')}</label>}
           {c.kind === 'answer' && <textarea className="textarea" rows={4} value={text} onChange={e => setText(e.target.value)} disabled={busy} aria-label={c.prompt} placeholder={c.hint ? t('For example: {hint}', { hint: c.hint }) : undefined} />}
           {c.kind === 'paste' && <><textarea className="textarea mono" rows={4} value={text} onChange={e => setText(e.target.value)} disabled={busy} aria-label={c.prompt} spellCheck={false} />{c.sample && <span className="muted xs">{t('It should look like:')} <code className="mono">{c.sample}</code></span>}</>}
-          {c.kind === 'screenshot' && <label className="card card-pad row gap-12 wrap" style={{ alignItems: 'center', cursor: 'pointer', padding: 10 }}><ImageUp size={20} aria-hidden="true" /><span className="small" style={{ flex: 1 }}>{file ? file.name : t('Choose your screenshot (PNG, JPG or WebP)')}</span><input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e => setFile(e.target.files?.[0] ?? null)} aria-label={t('Screenshot for this step')} /></label>}
+          {c.kind === 'screenshot' && <label className="card card-pad row gap-12 wrap" style={{ alignItems: 'center', cursor: 'pointer', padding: 10 }}><ImageUp size={20} aria-hidden="true" /><span className="small" style={{ flex: 1 }}>{file ? file.name : t('Choose your screenshot (PNG, JPG or WebP)')}</span><input type="file" style={{ maxWidth: '100%' }} accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e => { setFile(e.target.files?.[0] ?? null); setErr(''); setConfirmed(false); setRejected(null); }} aria-label={t('Screenshot for this step')} /></label>}
+          {c.kind === 'screenshot' && <ProofConfirm preview={preview} shows={[c.prompt]} confirmed={confirmed} onConfirm={setConfirmed} problem={rejected?.reason ?? ''} onOverrule={() => send(false, true)} busy={busy} />}
           {err && <p className="field-err" role="alert" style={{ margin: 0 }}>{err}</p>}
-          {(isCurrent || state?.s === 'skipped') && <div className="row gap-12 wrap" style={{ alignItems: 'center' }}>
-            <button type="button" className="btn btn-gold btn-sm" disabled={busy || (c.kind === 'tick' && !ticked) || ((c.kind === 'answer' || c.kind === 'paste') && !text.trim()) || (c.kind === 'screenshot' && !file)} onClick={() => send(false)}>{busy ? t('Checking…') : c.kind === 'tick' ? t('Mark done') : t('Check and continue')}</button>
+          {(isCurrent || state?.s === 'skipped' || replaceable) && <div className="row gap-12 wrap" style={{ alignItems: 'center' }}>
+            <button type="button" className="btn btn-gold btn-sm" disabled={busy || (c.kind === 'tick' && !ticked) || ((c.kind === 'answer' || c.kind === 'paste') && !text.trim()) || (c.kind === 'screenshot' && (!file || !confirmed || !!rejected))} onClick={() => send(false)}>{busy ? t('Checking…') : c.kind === 'tick' ? t('Mark done') : replaceable ? t('Replace screenshot') : t('Check and continue')}</button>
             {isCurrent && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => send(true)}><SkipForward size={14} aria-hidden="true" />{t('Skip this step')}</button>}
           </div>}
         </div>
