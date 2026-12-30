@@ -38,7 +38,7 @@ export function CohortDayBody({ d, onOpen, onCheckIn }: { d: CohortDay; onOpen: 
         <span className="wk-h"><Radio size={12} aria-hidden="true" /> <Tv v={b.label} /> · {b.time}</span>
         <span className="muted xs wk-line">{b.mode === 'offline' ? <><MapPin size={11} aria-hidden="true" /> <span>{t('Offline')}{b.venue ? <> · <Tv v={b.venue} /></> : null}</span></> : t('Online')}</span>
         {b.join && <a className="link bold small" href={b.join} target="_blank" rel="noopener noreferrer">{t('Join')} →</a>}
-        {b.mark ? <span className={`xs bold ${b.mark.status === 'present' ? 'wk-ok' : 'wk-warn'}`}>{b.mark.status === 'present' ? <><CheckCircle2 size={11} aria-hidden="true" /> {t('Attended')}</> : b.mark.status === 'excused' ? t('Excused') : t('Marked absent')}{b.mark.source === 'mentor' ? ` · ${t('by mentor')}` : ''}</span>
+        {b.mark ? <span className={`xs bold wk-line ${b.mark.status === 'present' ? 'wk-ok' : 'wk-warn'}`}>{b.mark.status === 'present' ? <><CheckCircle2 size={11} aria-hidden="true" /> </> : null}<span>{b.mark.status === 'present' ? t('Attended') : b.mark.status === 'excused' ? t('Excused') : t('Marked absent')}{b.mark.source === 'mentor' ? ` · ${t('by mentor')}` : ''}</span></span>
           : b.canCheckIn ? <button type="button" className="btn btn-outline btn-sm wk-check" onClick={() => onCheckIn(d.iso, b.key)}>{t('I attended')}</button>
             : b.status === 'ended' && d.joined ? <span className="muted xs">{t('Attendance not marked')}</span> : null}
       </div>

@@ -54,18 +54,18 @@ The same card gains a Week / Month switch, previous and next arrows, and "Back t
 - New text goes through `t()`, then `npm run i18n:extract`. Dark theme uses the existing tokens.
 
 ## 6. Acceptance criteria
-- [ ] AC-1: Given a calendar that started 5 weeks ago, when the learner presses Previous, then last week's days, attendance and materials show, and today's date is not marked.
-- [ ] AC-2: Given the first course week, Previous is disabled; given the last, Next is disabled.
-- [ ] AC-3: Given any other week or month, "Back to today" returns to the range that contains today.
-- [ ] AC-4: Month view shows every date of the month, Monday first in IST, with the same state as Week view for that date.
-- [ ] AC-5: Given missed days in three earlier weeks, the strip counts all three, oldest first, and each opens its date.
-- [ ] AC-6: Given a learner who enrolled in week 3, dates in weeks 1 and 2 read "Before you joined" and are not in any count.
-- [ ] AC-7: Past and coming weeks list their materials. With a class calendar a learner opens a material of a still-locked level of their course; a learner of another course or without a calendar is refused.
-- [ ] AC-8: A past week offers no Join and no late check-in.
-- [ ] AC-9: Opening a day and pressing Back returns to the same view and date; a bad date opens the current week.
-- [ ] AC-10: The route refuses a signed-out user and ignores any learner or cohort id sent to it.
-- [ ] AC-11: Without a class calendar, a past week shows sessions, hackathon dates and finished days with their materials, and nothing is marked missed.
-- [ ] AC-12: At 390px wide the page does not scroll sideways in either view.
+- [x] AC-1: Given a calendar that started 5 weeks ago, when the learner presses Previous, then last week's days, attendance and materials show, and today's date is not marked.
+- [x] AC-2: Given the first course week, Previous is disabled; given the last, Next is disabled.
+- [x] AC-3: Given any other week or month, "Back to today" returns to the range that contains today.
+- [x] AC-4: Month view shows every date of the month, Monday first in IST, with the same state as Week view for that date.
+- [x] AC-5: Given missed days in three earlier weeks, the strip counts all three, oldest first, and each opens its date.
+- [x] AC-6: Given a learner who enrolled in week 3, dates in weeks 1 and 2 read "Before you joined" and are not in any count.
+- [x] AC-7: Past and coming weeks list their materials. With a class calendar a learner opens a material of a still-locked level of their course; a learner of another course or without a calendar is refused.
+- [x] AC-8: A past week offers no Join and no late check-in.
+- [x] AC-9: Opening a day and pressing Back returns to the same view and date; a bad date opens the current week.
+- [x] AC-10: The route refuses a signed-out user and ignores any learner or cohort id sent to it.
+- [x] AC-11: Without a class calendar, a past week shows sessions, hackathon dates and finished days with their materials, and nothing is marked missed.
+- [x] AC-12: At 390px wide the page does not scroll sideways in either view.
 
 ## 7. Out of scope
 Recordings for the regular Session and Lab blocks (the calendar has no recording field), calendar export, reminders, and changes to the staff week board.

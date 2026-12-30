@@ -561,13 +561,14 @@ details.err-row[open] > summary{margin-bottom:6px}
 .sc-month{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
 .sc-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .sc-names{padding-bottom:6px;font-size:12.5px;font-weight:700;color:var(--text-2);text-align:center}
-.sc-cell{display:flex;flex-direction:column;gap:3px;min-width:0;height:84px;padding:8px;overflow:hidden;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12.5px;line-height:1.3;text-align:left;cursor:pointer}
+.sc-cell{display:flex;flex-direction:column;gap:3px;min-width:0;height:94px;padding:8px;overflow:hidden;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12.5px;line-height:1.3;text-align:left;cursor:pointer}
 .sc-cell.warn{background:var(--gold-tint)}
 .sc-cell.out{background:var(--surface-3)}
 .sc-cell.out .sc-num,.sc-cell.out .sc-text{color:var(--text-3)}
 .sc-cell[aria-pressed=true]{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
 .sc-cell:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .sc-num{display:flex;justify-content:space-between;gap:2px;font-size:14px}
+.sc-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
 .sc-cell.ok .sc-sym{color:var(--success)}
 .sc-cell.warn .sc-sym,.sc-warn{color:var(--gold-ink)}
 .sc-cell.now .sc-sym,.sc-now{color:var(--link)}
